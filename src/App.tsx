@@ -11,13 +11,14 @@ import {
   Copy,
   Download,
   GraduationCap,
+  Mail,
   Menu,
   MapPin,
   Search,
   X,
 } from "lucide-react"
 
-import heroImg from "./assets/pp-compres.png"
+import heroImg from "./assets/pp-compres.jpeg"
 import resumePdf from "./assets/resume.pdf"
 import { Button } from "@/components/ui/button"
 
@@ -31,7 +32,25 @@ type BlogPost = {
   content: string
 }
 
+type LearnLesson = {
+  slug: string
+  title: string
+  excerpt: string
+  tags: string[]
+  order: number
+  category: string
+  level: string
+  readingTime: string
+  content: string
+}
+
 const markdownFiles = import.meta.glob<string>("./content/blog/*.md", {
+  eager: true,
+  import: "default",
+  query: "?raw",
+})
+
+const learnMarkdownFiles = import.meta.glob<string>("./content/learn-ai/**/*.md", {
   eager: true,
   import: "default",
   query: "?raw",
@@ -40,54 +59,83 @@ const markdownFiles = import.meta.glob<string>("./content/blog/*.md", {
 const navItems = [
   { label: "Home", href: "/" },
   { label: "Project", href: "/project" },
+  { label: "Learn AI", href: "/learn-ai" },
   { label: "Blog", href: "/blog" },
+]
+
+const learnCategories = [
+  { name: "Machine Learning", slug: "machine-learning", description: "Mulai dari data, model dasar, hingga evaluasi." },
+  { name: "Deep Learning", slug: "deep-learning", description: "Pelajari neural network, CNN, dan proses training." },
+  { name: "Generative AI", slug: "generative-ai", description: "Eksplorasi LLM, prompt engineering, dan RAG." },
 ]
 
 const experiences = [
   {
     role: "AI Engineer (Backend)",
     company: "Regene Genomics",
-    period: "2024 - Now",
-    description:
-      "Led end-to-end development of a health chatbot using RAG and AI Agent, serving 200+ daily users and reducing response time by 10%. Designed MongoDB replication and sharding architecture, fine-tuned LLM on 280k+ health records, optimized vector search latency by 65–75%, and built 3+ Dockerized FastAPI microservices.",
+    period: "Oct 2024 - Present",
+    highlights: [
+      "Led end-to-end development of a healthcare chatbot platform using RAG and AI Agent architecture, serving 50+ daily active users and reducing average health-query response time by 10%.",
+      "Fine-tuned LLMs using HuggingFace and Unsloth on 280k+ proprietary health records, achieving 80% intent classification accuracy within the chatbot pipeline.",
+      "Designed and optimized the vector search and embedding-retrieval pipeline, reducing retrieval latency from approximately 1 second to 150–250 ms.",
+      "Built and deployed 3+ FastAPI microservices for chatbot orchestration, data ingestion, embedding processing, and scraping pipelines using Docker.",
+      "Developed an on-premise LLM deployment architecture using Ollama, Docker, PostgreSQL, MongoDB, and internal embedding services for secure enterprise AI workflows.",
+      "Built centralized embedding management and semantic-search capabilities using PostgreSQL with pgvector.",
+      "Designed MongoDB replication and sharding architecture for scalable chatbot and internal service operations.",
+      "Configured PostgreSQL replication and automated backup pipelines for PostgreSQL and MongoDB to improve system availability.",
+      "Collaborated with product and engineering stakeholders to translate healthcare business requirements into LLM capabilities, chatbot flows, retrieval logic, and backend service integrations.",
+    ],
   },
   {
     role: "Machine Learning Freelance",
-    company: "Fastwork.id",
-    period: "2024 - 2025",
-    description:
-      "Completed 7+ client machine learning projects, including LangChain chatbot for freelance project recommendations, TensorFlow acne detection model, Streamlit sentiment dashboard, and NLP models using Naive Bayes, Gemini API, BERT, and Gensim.",
+    company: "Fastwork",
+    period: "May 2024 - May 2025",
+    highlights: [
+      "Completed machine learning tasks for 7+ clients.",
+      "Created a chatbot to recommend freelance projects using LangChain.",
+      "Created an image-recognition model to detect acne types using TensorFlow.",
+      "Created a dashboard to view company product sentiment using Streamlit.",
+      "Built NLP models including Sentiment Analysis with Naive Bayes and custom text-embedding models using Gemini API, BERT, and Gensim.",
+    ],
   },
   {
     role: "Software Developer",
-    company: "PT Disi Solusi Mandiri",
-    period: "2023 - 2024",
-    description:
-      "Redesigned marketing website, increasing leads/traffic by 10% in 3 months. Built 10+ REST APIs for CRM integration, reduced invoice processing by 60%, developed CRM modules, automated scheduling, and managed production MySQL database.",
+    company: "Disi Training Center",
+    period: "Feb 2023 - Aug 2024",
+    highlights: [
+      "Redesigned the main marketing website, contributing to a 10% increase in leads and traffic within three months.",
+      "Built 10+ REST API endpoints for CRM-website integration, reducing manual invoice processing time by 60%.",
+      "Developed CRM modules including sales dashboard, certificate generator, and QR credential used by 5+ internal staff.",
+      "Automated application scheduling on the server, reducing downtime by 40%.",
+      "Managed a MySQL database with 10+ relational tables supporting production applications.",
+    ],
   },
   {
     role: "IT Support",
-    company: "PT Disi Solusi Mandiri",
-    period: "2022 - 2023",
-    description:
-      "Managed MySQL databases and provided technical IT support for daily office operations. Also developed a website chatbot and internal office management application as self-initiated projects, while supporting online/offline training sessions as a moderator and assisting walk-in website visitors.",
+    company: "Disi Training Center",
+    period: "Aug 2022 - Feb 2023",
+    highlights: [
+      "Managed MySQL databases and provided technical IT support for office operations.",
+      "Developed a website chatbot and internal office-management application as self-initiated projects.",
+      "Served as an online and offline training moderator and assisted walk-in website visitors.",
+    ],
   },
 ]
 
 const educations = [
   {
-    school: "Bangkit Academy by Google",
-    major: "Machine Learning Cohort",
-    period: "2024 - 2024",
+    school: "Pelita Bangsa University",
+    major: "Bachelor of Information Technology · GPA 3.80",
+    period: "Aug 2021 - Feb 2025",
     description:
-      "Completed intensive machine learning training covering Python, TensorFlow, data processing, model development, and deployment, with hands-on projects focused on solving real-world problems using AI.",
+      "Focused coursework in Machine Learning, AI, and software engineering while completing the degree alongside full-time professional work.",
   },
   {
-    school: "Pelita Bangsa University",
-    major: "Informatics Engineering",
-    period: "2021 - 2025",
+    school: "SMKN 2 Cikarang Barat",
+    major: "Multimedia",
+    period: "Aug 2019 - Aug 2021",
     description:
-      "I am an Employee Student taking weekend classes majoring in Informatics Engineering at Pelita Bangsa University. I focus on Machine Learning and AI, because those fields make my curiosity about the world of technology increase.",
+      "Built a practical foundation in visual communication, digital media, and technology.",
   },
 ]
 
@@ -101,58 +149,49 @@ const certifications = [
 
 const projects = [
   {
-    title: "Healthy Chatbot",
-    type: "AI and Machine Learning",
+    title: "Healthy Bot",
+    type: "Open Project",
     visibility: "Public",
     href: "#",
     description:
-      "RAG-based health chatbot system to provide accurate medical responses",
-    stack: ["Python", "RAG", "Vector Search", "Streamlit"],
+      "Health-domain Q&A chatbot using RAG with FAISS/ChromaDB vector search and Gemini LLM for accurate, domain-constrained responses.",
+    stack: ["Python", "LangChain", "Streamlit", "ChromaDB", "FAISS", "FastAPI", "Gemini API"],
   },
   {
-    title: "Book Recommendation",
-    type: "Recommendation System",
+    title: "Litfinder Book Recommendation",
+    type: "Open Project",
     visibility: "Public",
     href: "#",
     description:
-      "Creating a recommendation system using AI by leveraging user interactions in mobile applications",
-    stack: ["Python", "Tensorflow", "PyTorch", "Scikit Learn"],
-  },
-  {
-    title: "Landing Page Disi Training Center",
-    type: "Web Development",
-    visibility: "Public",
-    href: "https://disi.co.id/",
-    description:
-      "Training web landing page for HSE and Hospitals using Wordpress, Elementor, SEO and other tools",
-    stack: ["Wordpress", "Elementor", "SEO"],
+      "Hybrid book recommendation system combining content-based filtering with MiniLM embeddings and ChromaDB, plus collaborative filtering with RecommenderNet and cosine similarity.",
+    stack: ["Python", "LangChain", "ChromaDB", "FastAPI", "TensorFlow", "PyTorch", "Scikit-learn", "Transformer"],
   },
   {
     title: "Healthcare Chatbot Service and Embedding Service",
-    type: "Chatbot Health Care System",
-    visibility: "Private",
+    type: "Internal Project · Regene Genomics",
+    visibility: "Internal",
     href: "#",
     description:
-      "Backend system for health chatbot integrated with DNA data and Embedding Service",
-    stack: ["Python", "FineTuning", "FastAPI", "LLM", "Vector Search", "PostgreSQL", "MongoDB"],
+      "On-premise healthcare chatbot platform with LLM fine-tuning, RAG, embedding retrieval, centralized semantic search, and automated database reliability workflows.",
+    stack: ["Python", "PostgreSQL", "MongoDB", "HuggingFace", "FastAPI", "Ollama", "PyTorch", "Docker"],
   },
   {
-    title: "Subscribtion System",
-    type: "Subscribtion",
-    visibility: "Private",
+    title: "Subscription Service",
+    type: "Internal Project · Regene Genomics",
+    visibility: "Internal",
     href: "#",
     description:
-      "Dynamic customer management application with a one-time payment system for a certain period or quota",
-    stack: ["Golang", "Fiber", "MongoDB", "Docker", "Linux"],
+      "Subscription management system covering configurable services, feature access, quota or unlimited plans, activations, cancellations, and scalable monetization workflows.",
+    stack: ["Golang", "MongoDB", "Go Fiber", "Docker"],
   },
   {
     title: "Group and Community Management System",
-    type: "Group and Community",
-    visibility: "Private",
+    type: "Internal Project · Regene Genomics",
+    visibility: "Internal",
     href: "#",
     description:
-      "Application for community group system management and posting such as like, comment, share.",
-    stack: ["Golang", "Fiber", "MongoDB", "Docker", "Linux"],
+      "Group management platform where users can create, join, and update groups with member-only posts, likes, comments, sharing, and object storage integration.",
+    stack: ["Golang", "MongoDB", "Go Fiber", "Docker", "Object Storage"],
   },
 ]
 
@@ -203,6 +242,49 @@ function getBlogPosts() {
     .sort(
       (a, b) => parseDateValue(b.date) - parseDateValue(a.date),
     )
+}
+
+function parseLearnLesson(raw: string, slug: string): LearnLesson {
+  const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/)
+  const data: Record<string, string> = {}
+  const content = match?.[2]?.trim() ?? raw.trim()
+
+  match?.[1].split(/\r?\n/).forEach((line) => {
+    const separatorIndex = line.indexOf(":")
+    if (separatorIndex === -1) return
+
+    const key = line.slice(0, separatorIndex).trim()
+    const value = line.slice(separatorIndex + 1).trim()
+    data[key] = value.replace(/^["']|["']$/g, "")
+  })
+
+  const tags =
+    data.tags
+      ?.replace(/^\[|\]$/g, "")
+      .split(",")
+      .map((tag) => tag.trim().replace(/^["']|["']$/g, ""))
+      .filter(Boolean) ?? []
+  const wordCount = content.split(/\s+/).filter(Boolean).length
+
+  return {
+    slug,
+    title: data.title ?? slug.replaceAll("-", " "),
+    excerpt: data.excerpt ?? "",
+    tags,
+    order: Number(data.order) || 999,
+    category: data.category ?? "Start Here",
+    level: data.level ?? "AI Learning Path",
+    readingTime: `${Math.max(1, Math.ceil(wordCount / 180))} min read`,
+    content,
+  }
+}
+
+function getLearnLessons() {
+  return Object.entries(learnMarkdownFiles)
+    .map(([path, raw]) => {
+      const slug = path.split("/").pop()?.replace(".md", "") ?? "lesson"
+      return parseLearnLesson(raw, slug)
+    })
 }
 
 function navigateTo(path: string) {
@@ -623,7 +705,6 @@ function Layout({ path, children }: { path: string; children: ReactNode }) {
             >
               <span>Gufranaka Samudra</span>
             </AppLink>
-
             <Button
               variant="outline"
               size="icon"
@@ -659,14 +740,23 @@ function Layout({ path, children }: { path: string; children: ReactNode }) {
             })}
           </div>
 
-          <Button asChild className="hidden cursor-pointer rounded-lg bg-white text-zinc-950 transition duration-200 hover:-translate-y-0.5 hover:!bg-white hover:!text-zinc-950 active:translate-y-0 md:inline-flex">
-            <a href="https://wa.me/6287887540344"
-              target="_blank"
-              rel="noopener noreferrer">
-              <WhatsappIcon className="size-4" />
-              Contact
+          <div className="hidden flex-col items-end gap-1 md:flex">
+            <Button asChild className="cursor-pointer rounded-lg bg-white text-zinc-950 transition duration-200 hover:-translate-y-0.5 hover:!bg-white hover:!text-zinc-950 active:translate-y-0">
+              <a href="https://wa.me/6287887540344"
+                target="_blank"
+                rel="noopener noreferrer">
+                <WhatsappIcon className="size-4" />
+                Contact
+              </a>
+            </Button>
+            <a
+              href="mailto:gufron@agufsamudra.my.id"
+              className="inline-flex items-center gap-1.5 text-xs text-zinc-400 transition hover:text-white"
+            >
+              <Mail className="size-3.5" />
+              gufron@agufsamudra.my.id
             </a>
-          </Button>
+          </div>
 
           {mobileMenuOpen ? (
             <div className="mt-3 rounded-xl border border-white/10 bg-[#0d111a] p-2 shadow-2xl shadow-black/40 md:hidden">
@@ -693,11 +783,11 @@ function Layout({ path, children }: { path: string; children: ReactNode }) {
                   )
                 })}
                 <a
-                  href="mailto:hello@example.com"
+                  href="mailto:gufron@agufsamudra.my.id"
                   className="mt-1 inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 px-3 py-2.5 text-sm font-medium text-zinc-200 transition hover:bg-white/10 hover:text-white"
                 >
-                  <WhatsappIcon className="size-4" />
-                  Contact
+                  <Mail className="size-4" />
+                  gufron@agufsamudra.my.id
                 </a>
               </div>
             </div>
@@ -768,6 +858,13 @@ function Layout({ path, children }: { path: string; children: ReactNode }) {
                   <WhatsappIcon className="size-4" />
                 </a>
               </div>
+              <a
+                href="mailto:gufron@agufsamudra.my.id"
+                className="mt-4 inline-flex items-center gap-2 text-sm text-zinc-300 transition hover:text-white"
+              >
+                <Mail className="size-4 text-cyan-300" />
+                gufron@agufsamudra.my.id
+              </a>
               <p className="mt-4 text-sm leading-6 text-zinc-400">
                 Available for backend, AI, ML, DevOps, and software development
                 collaborations.
@@ -819,7 +916,7 @@ function HomePage({ latestPosts }: { latestPosts: BlogPost[] }) {
               Gufranaka Samudra
             </h1>
             <p className="mt-4 max-w-2xl text-base leading-8 text-zinc-400 sm:text-lg md:mt-5 md:text-xl md:leading-9">
-              AI/ML Engineer with 3+ years of experience building production-ready LLM, RAG, FastAPI, and backend systems, specializing in scalable AI pipelines, vector search optimization, healthcare AI solutions, semantic search, and robust APIs for real-world applications.
+              AI/ML Engineer with 3+ years of experience across AI Engineering, Machine Learning, LLM-based chatbot systems, and Backend Development. Experienced in fine-tuning LLMs, building RAG pipelines, developing domain-specific medical Q&A systems, optimizing vector search latency, and deploying production-ready AI services.
             </p>
             <div className="mt-10 flex flex-col items-start gap-3 sm:flex-row">
               <Button
@@ -916,7 +1013,14 @@ function ExperienceSection() {
               </div>
               <h3 className="text-xl font-semibold">{item.role}</h3>
               <p className="mt-1 font-medium text-cyan-700">{item.company}</p>
-              <p className="mt-4 leading-7 text-zinc-600">{item.description}</p>
+              <ul className="mt-5 space-y-3 border-t border-zinc-200 pt-5 text-sm leading-6 text-zinc-600">
+                {item.highlights.map((highlight) => (
+                  <li key={highlight} className="flex gap-3">
+                    <Check className="mt-0.5 size-4 shrink-0 text-cyan-700" />
+                    <span>{highlight}</span>
+                  </li>
+                ))}
+              </ul>
             </article>
           ))}
         </div>
@@ -1276,6 +1380,100 @@ function BlogPostPage({ post }: { post?: BlogPost }) {
   )
 }
 
+function LearnAIPage({ lessons }: { lessons: LearnLesson[] }) {
+  return (
+    <section className="mx-auto w-full max-w-5xl px-5 py-16 md:py-24">
+      <div className="max-w-3xl">
+        <p className="mb-3 text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300">
+          Learn AI
+        </p>
+        <h1 className="text-5xl font-semibold tracking-tight text-white md:text-7xl">
+          Belajar AI, satu langkah demi satu langkah.
+        </h1>
+        <p className="mt-6 max-w-2xl text-lg leading-8 text-zinc-400">
+          Jalur belajar sederhana untuk memahami fondasi AI hingga penerapannya. Mulai dari materi pertama dan lanjutkan sesuai urutan.
+        </p>
+      </div>
+
+      <div className="mt-14 grid gap-5 md:grid-cols-3">
+        {learnCategories.map((category, index) => {
+          const total = lessons.filter((lesson) => lesson.category === category.name).length
+          return (
+            <AppLink key={category.slug} href={`/learn-ai/${category.slug}`} className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.06] p-6 transition hover:-translate-y-1 hover:border-cyan-300/45 hover:bg-white/10">
+              <span className="flex size-12 items-center justify-center rounded-xl bg-white text-lg font-semibold text-zinc-950">0{index + 1}</span>
+              <h2 className="mt-10 text-2xl font-semibold text-white transition group-hover:text-cyan-100">{category.name}</h2>
+              <p className="mt-3 min-h-20 leading-7 text-zinc-400">{category.description}</p>
+              <div className="mt-8 flex items-center justify-between border-t border-white/10 pt-4 text-sm text-cyan-200"><span>{total} materi</span><ArrowUpRight className="size-5 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" /></div>
+            </AppLink>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
+function LearnCategoryPage({ category, lessons }: { category?: (typeof learnCategories)[number]; lessons: LearnLesson[] }) {
+  if (!category) return null
+  const categoryLessons = lessons.filter((lesson) => lesson.category === category.name).sort((a, b) => a.order - b.order)
+  return (
+    <section className="mx-auto w-full max-w-4xl px-5 py-16 md:py-24">
+      <Button asChild variant="outline" className="mb-10 cursor-pointer rounded-lg border-white/20 bg-transparent text-white hover:!border-white/20 hover:!bg-transparent hover:!text-white"><AppLink href="/learn-ai"><ArrowLeft className="size-4" />Semua Kategori</AppLink></Button>
+      <p className="text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300">Learn AI · Category</p>
+      <h1 className="mt-3 text-5xl font-semibold tracking-tight text-white md:text-6xl">{category.name}</h1>
+      <p className="mt-5 max-w-2xl text-lg leading-8 text-zinc-400">{category.description} Selesaikan materi secara berurutan untuk membangun pemahaman yang bertahap.</p>
+      <div className="relative mt-12 space-y-4 before:absolute before:bottom-8 before:left-5 before:top-8 before:w-px before:bg-white/10">
+        {categoryLessons.map((lesson, index) => (
+          <AppLink key={lesson.slug} href={`/learn-ai/${category.slug}/${lesson.slug}`} className="group relative flex gap-5 rounded-2xl border border-white/10 bg-white/[0.06] p-5 transition hover:-translate-y-1 hover:border-cyan-300/40 hover:bg-white/10">
+            <span className="relative z-10 flex size-10 shrink-0 items-center justify-center rounded-full border border-white/15 bg-[#07090f] text-sm font-semibold text-cyan-200">{String(index + 1).padStart(2, "0")}</span>
+            <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2 text-xs font-medium"><span className="rounded-full bg-white/10 px-2.5 py-1 text-zinc-300">{lesson.level}</span><span className="text-zinc-500">{lesson.readingTime}</span></div><h2 className="mt-3 text-xl font-semibold text-white transition group-hover:text-cyan-100">{lesson.title}</h2><p className="mt-2 leading-7 text-zinc-400">{lesson.excerpt}</p></div>
+            <ArrowUpRight className="mt-1 size-5 shrink-0 text-zinc-500 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-cyan-100" />
+          </AppLink>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function LearnLessonPage({ lesson, lessons, category }: { lesson?: LearnLesson; lessons: LearnLesson[]; category?: (typeof learnCategories)[number] }) {
+  if (!lesson) {
+    return (
+      <section className="mx-auto w-full max-w-3xl px-5 py-24">
+        <h1 className="text-4xl font-semibold text-white">Materi tidak ditemukan.</h1>
+        <Button asChild className="mt-8 cursor-pointer rounded-lg bg-white text-zinc-950">
+          <AppLink href="/learn-ai"><ArrowLeft className="size-4" />Kembali ke Learn AI</AppLink>
+        </Button>
+      </section>
+    )
+  }
+
+  const categoryLessons = lessons.filter((item) => item.category === lesson.category).sort((a, b) => a.order - b.order)
+  const currentIndex = categoryLessons.findIndex((item) => item.slug === lesson.slug)
+  const previousLesson = categoryLessons[currentIndex - 1]
+  const nextLesson = categoryLessons[currentIndex + 1]
+  const categoryHref = category ? `/learn-ai/${category.slug}` : "/learn-ai"
+
+  return (
+    <article className="mx-auto w-full max-w-3xl px-5 py-16 md:py-24">
+      <Button asChild variant="outline" className="mb-10 cursor-pointer rounded-lg border-white/20 bg-transparent text-white hover:!border-white/20 hover:!bg-transparent hover:!text-white">
+        <AppLink href={categoryHref}><ArrowLeft className="size-4" />Semua Materi</AppLink>
+      </Button>
+      <div className="mb-10 border-b border-white/10 pb-10">
+        <div className="flex flex-wrap items-center gap-3 text-sm font-medium text-cyan-200">
+          <span className="inline-flex items-center gap-2"><BookOpen className="size-4" />Materi {currentIndex + 1} dari {categoryLessons.length}</span>
+          <span className="text-zinc-500">{lesson.level} · {lesson.readingTime}</span>
+        </div>
+        <h1 className="mt-5 text-5xl font-semibold tracking-tight text-white md:text-6xl">{lesson.title}</h1>
+        <p className="mt-6 text-xl leading-8 text-zinc-400">{lesson.excerpt}</p>
+      </div>
+      <MarkdownContent content={lesson.content} />
+      <nav className="mt-14 grid gap-4 border-t border-white/10 pt-8 sm:grid-cols-2" aria-label="Navigasi materi">
+        {previousLesson ? <AppLink href={`/learn-ai/${category?.slug}/${previousLesson.slug}`} className="rounded-xl border border-white/10 p-4 text-zinc-300 transition hover:border-white/25 hover:bg-white/10"><span className="text-xs text-zinc-500">Sebelumnya</span><span className="mt-1 block font-semibold text-white">{previousLesson.title}</span></AppLink> : <div />}
+        {nextLesson ? <AppLink href={`/learn-ai/${category?.slug}/${nextLesson.slug}`} className="rounded-xl border border-cyan-300/30 bg-cyan-300/10 p-4 text-right text-cyan-100 transition hover:bg-cyan-300/15"><span className="text-xs text-cyan-200/70">Lanjut belajar</span><span className="mt-1 block font-semibold">{nextLesson.title}</span></AppLink> : <div className="rounded-xl border border-cyan-300/30 bg-cyan-300/10 p-4 text-right text-cyan-100"><Check className="ml-auto size-5" /><span className="mt-1 block font-semibold">Jalur ini selesai</span></div>}
+      </nav>
+    </article>
+  )
+}
+
 function ProjectPage() {
   return (
     <>
@@ -1306,6 +1504,7 @@ function parseDateValue(date: string) {
 function App() {
   const [path, setPath] = useState(window.location.pathname)
   const posts = useMemo(() => getBlogPosts(), [])
+  const lessons = useMemo(() => getLearnLessons(), [])
 
   useEffect(() => {
     const handlePopState = () => setPath(window.location.pathname)
@@ -1316,10 +1515,20 @@ function App() {
 
   const blogSlug = path.match(/^\/blog\/([^/]+)$/)?.[1]
   const currentPost = posts.find((post) => post.slug === blogSlug)
+  const categorySlug = path.match(/^\/learn-ai\/([^/]+)$/)?.[1]
+  const lessonMatch = path.match(/^\/learn-ai\/([^/]+)\/([^/]+)$/)
+  const currentCategory = learnCategories.find((category) => category.slug === (lessonMatch?.[1] ?? categorySlug))
+  const currentLesson = lessons.find((lesson) => lesson.slug === lessonMatch?.[2] && lesson.category === currentCategory?.name)
 
   return (
     <Layout path={path}>
-      {blogSlug ? (
+      {lessonMatch ? (
+        <LearnLessonPage lesson={currentLesson} lessons={lessons} category={currentCategory} />
+      ) : currentCategory ? (
+        <LearnCategoryPage category={currentCategory} lessons={lessons} />
+      ) : path === "/learn-ai" ? (
+        <LearnAIPage lessons={lessons} />
+      ) : blogSlug ? (
         <BlogPostPage post={currentPost} />
       ) : path === "/blog" ? (
         <BlogPage posts={posts} />
