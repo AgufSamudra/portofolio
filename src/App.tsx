@@ -21,6 +21,7 @@ import {
 import heroImg from "./assets/pp-compres.jpeg"
 import resumePdf from "./assets/resume.pdf"
 import { Button } from "@/components/ui/button"
+import { AvelenneLegalPage } from "@/components/AvelenneLegalPage"
 
 type BlogPost = {
   slug: string
@@ -797,7 +798,7 @@ function Layout({ path, children }: { path: string; children: ReactNode }) {
       {children}
       <footer className="border-t border-white/10 bg-[#07090f] px-5 py-12">
         <div className="mx-auto max-w-6xl">
-          <div className="grid gap-10 md:grid-cols-[1.4fr_0.8fr_1fr]">
+          <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-[1.2fr_0.7fr_0.8fr_1fr]">
             <div>
               <AppLink href="/" className="inline-flex text-lg font-semibold text-white">
                 Gufranaka Samudra
@@ -869,6 +870,17 @@ function Layout({ path, children }: { path: string; children: ReactNode }) {
                 Available for backend, AI, ML, DevOps, and software development
                 collaborations.
               </p>
+            </div>
+
+            <div>
+              <h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-zinc-300">
+                Legal Avelenne
+              </h3>
+              <div className="mt-4 grid gap-3 text-sm text-zinc-400">
+                <AppLink href="/avelenne/privacy-policy" className="w-fit transition hover:text-white">Kebijakan Privasi</AppLink>
+                <AppLink href="/avelenne/terms-of-service" className="w-fit transition hover:text-white">Ketentuan Layanan</AppLink>
+                <AppLink href="/avelenne/data-deletion" className="w-fit transition hover:text-white">Penghapusan Data</AppLink>
+              </div>
             </div>
           </div>
 
@@ -1519,6 +1531,11 @@ function App() {
   const lessonMatch = path.match(/^\/learn-ai\/([^/]+)\/([^/]+)$/)
   const currentCategory = learnCategories.find((category) => category.slug === (lessonMatch?.[1] ?? categorySlug))
   const currentLesson = lessons.find((lesson) => lesson.slug === lessonMatch?.[2] && lesson.category === currentCategory?.name)
+  const isAvelenneLegalPage = [
+    "/avelenne/privacy-policy",
+    "/avelenne/terms-of-service",
+    "/avelenne/data-deletion",
+  ].includes(path)
 
   return (
     <Layout path={path}>
@@ -1534,6 +1551,8 @@ function App() {
         <BlogPage posts={posts} />
       ) : path === "/project" ? (
         <ProjectPage />
+      ) : isAvelenneLegalPage ? (
+        <AvelenneLegalPage path={path} />
       ) : (
         <HomePage latestPosts={posts} />
       )}
