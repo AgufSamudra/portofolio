@@ -748,41 +748,47 @@ function Layout({ path, children }: { path: string; children: ReactNode }) {
                 </AppLink>
               )
             })}
-            <div className="relative">
+            <div
+              className="relative"
+              onMouseEnter={() => setMiniAppMenuOpen(true)}
+              onMouseLeave={() => setMiniAppMenuOpen(false)}
+            >
               <button
                 type="button"
-                className={`inline-flex items-center gap-1 rounded-full px-4 py-2 text-sm font-medium transition ${
+                className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-4 py-2 text-sm font-medium transition ${
                   path.startsWith("/mini-app")
                     ? "bg-white text-zinc-950"
                     : "text-zinc-300 hover:bg-white/10 hover:text-white"
                 }`}
                 aria-haspopup="true"
                 aria-expanded={miniAppMenuOpen}
-                onClick={() => setMiniAppMenuOpen((open) => !open)}
+                onClick={() => setMiniAppMenuOpen(true)}
               >
                 Mini App
                 <ChevronDown className={`size-4 transition-transform ${miniAppMenuOpen ? "rotate-180" : ""}`} />
               </button>
               {miniAppMenuOpen ? (
-                <div className="absolute right-0 top-full z-50 mt-2 w-56 rounded-xl border border-white/10 bg-[#0d111a] p-2 shadow-2xl shadow-black/40">
-                  {miniAppItems.map((item) => {
-                    const Icon = item.icon
-                    return (
-                      <AppLink
-                        key={item.href}
-                        href={item.href}
-                        onNavigate={() => setMiniAppMenuOpen(false)}
-                        className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm transition ${
-                          path === item.href
-                            ? "bg-white text-zinc-950"
-                            : "text-zinc-300 hover:bg-white/10 hover:text-white"
-                        }`}
-                      >
-                        <Icon className="size-4" />
-                        {item.label}
-                      </AppLink>
-                    )
-                  })}
+                <div className="absolute right-0 top-full z-50 w-56 pt-2">
+                  <div className="rounded-xl border border-white/10 bg-[#0d111a] p-2 shadow-2xl shadow-black/40">
+                    {miniAppItems.map((item) => {
+                      const Icon = item.icon
+                      return (
+                        <AppLink
+                          key={item.href}
+                          href={item.href}
+                          onNavigate={() => setMiniAppMenuOpen(false)}
+                          className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm transition ${
+                            path === item.href
+                              ? "bg-white text-zinc-950"
+                              : "text-zinc-300 hover:bg-white/10 hover:text-white"
+                          }`}
+                        >
+                          <Icon className="size-4" />
+                          {item.label}
+                        </AppLink>
+                      )
+                    })}
+                  </div>
                 </div>
               ) : null}
             </div>
