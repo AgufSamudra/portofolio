@@ -9,7 +9,7 @@ tags: ["Database", "PostgreSQL", "Docker", "DevOps", "Security"]
 
 Menjalankan database di Docker perlu lebih dari sekadar menyalakan container. Kita juga perlu menjaga data tetap tersimpan, membatasi hak akses, mengenkripsi koneksi, dan menyiapkan backup yang bisa dipulihkan.
 
-Di panduan ini kita akan memakai template PostgreSQL 18 bernama `avelenne-postgresql`. Stack ini berisi PostgreSQL, worker backup, dan worker TLS. Contohnya ditujukan untuk **instalasi baru pada Linux VPS**, bukan untuk mengganti atau menimpa database yang sudah ada.
+Di panduan ini kita akan memakai template PostgreSQL 18 untuk Docker Compose. Stack ini berisi PostgreSQL, worker backup, dan worker TLS. Contohnya ditujukan untuk **instalasi baru pada Linux VPS**, bukan untuk mengganti atau menimpa database yang sudah ada.
 
 Template memakai Docker Compose v2 dan host networking Linux. Default-nya PostgreSQL hanya menerima koneksi dari `127.0.0.1`. Backup pertama berjalan setelah database sehat, lalu dijadwalkan setiap 48 jam dengan retensi lima file. Sertifikat self-signed diperbarui otomatis ketika masa berlakunya tersisa 30 hari.
 
@@ -22,7 +22,7 @@ Satu Docker Compose stack menjalankan empat service:
 | Service | Tugas |
 | --- | --- |
 | `tls-init` | Menyiapkan permission directory dan sertifikat awal, lalu berhenti. |
-| `postgresql` | Menjalankan database `avelenne` dan healthcheck koneksi TLS. |
+| `postgresql` | Menjalankan database `appdb` dan healthcheck koneksi TLS. |
 | `backup-worker` | Membuat, memvalidasi, dan merotasi logical backup. |
 | `tls-worker` | Mengecek sertifikat, melakukan rotasi, lalu meminta PostgreSQL reload konfigurasi. |
 
@@ -31,7 +31,7 @@ Urutan startup-nya: `tls-init` selesai → PostgreSQL bootstrap role dan databas
 | Pengaturan | Nilai template |
 | --- | --- |
 | PostgreSQL | 18.7, minor version dipin pada image |
-| Database | `avelenne` |
+| Database | `appdb` |
 | Network | Host networking (Linux) |
 | Autentikasi TCP | SCRAM-SHA-256 dan TLS |
 | Sertifikat | Self-signed RSA 3072, berlaku 90 hari |
@@ -56,18 +56,18 @@ Jika port `5432` sudah digunakan, pilih port lain melalui `.env` sebelum menjala
 
 ## 3. Salin dan siapkan template
 
-Unduh [template PostgreSQL (`avelenne-postgresql.zip`)](/downloads/avelenne-postgresql.zip), lalu pindahkan file ZIP tersebut ke VPS. Buat directory khusus untuk deployment baru dan ekstrak template ke sana:
+Unduh [template PostgreSQL (`postgresql-template.zip`)](/downloads/postgresql-template.zip), lalu pindahkan file ZIP tersebut ke VPS. Buat directory khusus untuk deployment baru dan ekstrak template ke sana:
 
 ```bash
-sudo install -d -m 755 /srv/staging/postgresql/avelenne
-sudo unzip avelenne-postgresql.zip -d /srv/staging/postgresql/avelenne
-cd /srv/staging/postgresql/avelenne
+sudo install -d -m 755 /srv/staging/postgresql/template
+sudo unzip postgresql-template.zip -d /srv/staging/postgresql/template
+cd /srv/staging/postgresql/template
 ```
 
 Struktur utama template:
 
 ```text
-avelenne/
+postgresql-template/
 ├── .env.example
 ├── .gitignore
 ├── .dockerignore
@@ -130,7 +130,7 @@ Masuk ke database sebagai administrator. `psql` akan meminta password `root` dar
 
 ```bash
 sudo docker compose exec postgresql psql \
-  'host=127.0.0.1 port=5432 dbname=avelenne user=root sslmode=require gssencmode=disable' -W
+  'host=127.0.0.1 port=5432 dbname=appdb user=root sslmode=require gssencmode=disable' -W
 ```
 
 Di dalam `psql`, periksa sesi TLS dan aturan autentikasi:
@@ -147,13 +147,13 @@ Koneksi harus menunjukkan `ssl = true`, dan query terakhir tidak seharusnya mena
 
 ```bash
 sudo docker compose exec postgresql psql \
-  'host=127.0.0.1 port=5432 dbname=avelenne user=root sslmode=disable gssencmode=disable' -W
+  'host=127.0.0.1 port=5432 dbname=appdb user=root sslmode=disable gssencmode=disable' -W
 ```
 
 Untuk aplikasi pada host yang sama, gunakan credential role `read_write` dan DSN seperti berikut. Ganti `<password>` dengan password dari `.env`:
 
 ```text
-postgresql://read_write:<password>@127.0.0.1:5432/avelenne?sslmode=require
+postgresql://read_write:<password>@127.0.0.1:5432/appdb?sslmode=require
 ```
 
 Gunakan role `migration` pada connection string terpisah untuk menjalankan migration. Untuk libpq, `gssencmode=disable` dapat ditambahkan agar koneksi menegosiasikan TLS. Jika password mengandung karakter khusus URL, lakukan percent-encoding.
@@ -173,7 +173,7 @@ PG_LISTEN_ADDRESSES=127.0.0.1,10.8.0.2
 Di `config/pg_hba.conf`, aktifkan dan sesuaikan aturan `hostssl` contoh untuk IP backend:
 
 ```conf
-hostssl   avelenne   read_write,read_only,migration   10.8.0.3/32   scram-sha-256
+hostssl   appdb      read_write,read_only,migration   10.8.0.3/32   scram-sha-256
 ```
 
 Batasi port `5432` di firewall VPS dan firewall cloud hanya untuk IP yang dibutuhkan. Jangan membuka database ke internet publik. Root dan backup tetap loopback-only; gunakan SSH tunnel untuk administrasi jarak jauh.
@@ -210,18 +210,18 @@ sudo docker compose logs --tail=100 backup-worker
 Untuk menguji recovery, pulihkan ke database baru yang disposable. Jangan restore langsung di atas database aktif. Pilih nama file archive yang tersedia:
 
 ```bash
-BACKUP=backups/avelenne-REPLACE_WITH_TIMESTAMP.dump
+BACKUP=backups/appdb-REPLACE_WITH_TIMESTAMP.dump
 
 sudo docker compose exec postgresql psql -U root -d postgres -W \
   -v ON_ERROR_STOP=1 \
-  -c 'CREATE DATABASE avelenne_restore TEMPLATE template0;'
+  -c 'CREATE DATABASE appdb_restore TEMPLATE template0;'
 
 sudo cat "$BACKUP" | sudo docker compose exec -T postgresql bash -ec '
   export PGPASSWORD="$POSTGRES_PASSWORD"
-  pg_restore -U root -d avelenne_restore --exit-on-error --single-transaction
+  pg_restore -U root -d appdb_restore --exit-on-error --single-transaction
 '
 
-sudo docker compose exec postgresql psql -U root -d avelenne_restore -W -c '\dt'
+sudo docker compose exec postgresql psql -U root -d appdb_restore -W -c '\dt'
 ```
 
 Setelah restore, periksa jumlah baris, query penting, ownership, dan privilege. Dump ini tidak menyimpan global cluster objects seperti role dan tablespace. Untuk pindah ke server lain, siapkan kembali role dan konfigurasi dari sumber yang disimpan aman. Simpan salinan dump di object storage off-site terenkripsi dan uji restore secara berkala. Untuk PITR, tambahkan physical backup dan WAL archiving, misalnya dengan pgBackRest.
