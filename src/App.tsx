@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react"
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -6,11 +6,14 @@ import {
   BookOpen,
   BriefcaseBusiness,
   CalendarDays,
+  ChevronDown,
   Check,
   Clock3,
   Copy,
   Download,
   GraduationCap,
+  Hash,
+  LockKeyhole,
   Mail,
   Menu,
   MapPin,
@@ -62,6 +65,11 @@ const navItems = [
   { label: "Project", href: "/project" },
   { label: "Learn AI", href: "/learn-ai" },
   { label: "Blog", href: "/blog" },
+]
+
+const miniAppItems = [
+  { label: "Password Generator", href: "/mini-app/password-generator", icon: LockKeyhole },
+  { label: "Hashing", href: "/mini-app/hashing", icon: Hash },
 ]
 
 const learnCategories = [
@@ -693,6 +701,7 @@ function renderInline(text: string) {
 
 function Layout({ path, children }: { path: string; children: ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [miniAppMenuOpen, setMiniAppMenuOpen] = useState(false)
 
   return (
     <main className="min-h-screen w-full overflow-x-hidden bg-[#07090f] pt-16 text-zinc-100">
@@ -739,6 +748,44 @@ function Layout({ path, children }: { path: string; children: ReactNode }) {
                 </AppLink>
               )
             })}
+            <div className="relative">
+              <button
+                type="button"
+                className={`inline-flex items-center gap-1 rounded-full px-4 py-2 text-sm font-medium transition ${
+                  path.startsWith("/mini-app")
+                    ? "bg-white text-zinc-950"
+                    : "text-zinc-300 hover:bg-white/10 hover:text-white"
+                }`}
+                aria-haspopup="true"
+                aria-expanded={miniAppMenuOpen}
+                onClick={() => setMiniAppMenuOpen((open) => !open)}
+              >
+                Mini App
+                <ChevronDown className={`size-4 transition-transform ${miniAppMenuOpen ? "rotate-180" : ""}`} />
+              </button>
+              {miniAppMenuOpen ? (
+                <div className="absolute right-0 top-full z-50 mt-2 w-56 rounded-xl border border-white/10 bg-[#0d111a] p-2 shadow-2xl shadow-black/40">
+                  {miniAppItems.map((item) => {
+                    const Icon = item.icon
+                    return (
+                      <AppLink
+                        key={item.href}
+                        href={item.href}
+                        onNavigate={() => setMiniAppMenuOpen(false)}
+                        className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm transition ${
+                          path === item.href
+                            ? "bg-white text-zinc-950"
+                            : "text-zinc-300 hover:bg-white/10 hover:text-white"
+                        }`}
+                      >
+                        <Icon className="size-4" />
+                        {item.label}
+                      </AppLink>
+                    )
+                  })}
+                </div>
+              ) : null}
+            </div>
           </div>
 
           <div className="hidden flex-col items-end gap-1 md:flex">
@@ -783,6 +830,44 @@ function Layout({ path, children }: { path: string; children: ReactNode }) {
                     </AppLink>
                   )
                 })}
+                <button
+                  type="button"
+                  aria-expanded={miniAppMenuOpen}
+                  onClick={() => setMiniAppMenuOpen((open) => !open)}
+                  className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm font-medium transition ${
+                    path.startsWith("/mini-app")
+                      ? "bg-white text-zinc-950"
+                      : "text-zinc-300 hover:bg-white/10 hover:text-white"
+                  }`}
+                >
+                  Mini App
+                  <ChevronDown className={`size-4 transition-transform ${miniAppMenuOpen ? "rotate-180" : ""}`} />
+                </button>
+                {miniAppMenuOpen ? (
+                  <div className="ml-3 grid gap-1 border-l border-white/10 pl-2">
+                    {miniAppItems.map((item) => {
+                      const Icon = item.icon
+                      return (
+                        <AppLink
+                          key={item.href}
+                          href={item.href}
+                          onNavigate={() => {
+                            setMobileMenuOpen(false)
+                            setMiniAppMenuOpen(false)
+                          }}
+                          className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm transition ${
+                            path === item.href
+                              ? "bg-white text-zinc-950"
+                              : "text-zinc-300 hover:bg-white/10 hover:text-white"
+                          }`}
+                        >
+                          <Icon className="size-4" />
+                          {item.label}
+                        </AppLink>
+                      )
+                    })}
+                  </div>
+                ) : null}
                 <a
                   href="mailto:gufron@agufsamudra.my.id"
                   className="mt-1 inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 px-3 py-2.5 text-sm font-medium text-zinc-200 transition hover:bg-white/10 hover:text-white"
@@ -1508,6 +1593,224 @@ function formatDate(date: string) {
   }).format(parsedDate)
 }
 
+function MiniAppShell({
+  title,
+  description,
+  children,
+}: {
+  title: string
+  description: string
+  children: ReactNode
+}) {
+  return (
+    <section className="mx-auto w-full max-w-3xl px-5 py-16 md:py-24">
+      <div className="mb-8">
+        <p className="mb-3 text-sm font-medium text-cyan-200">Mini App</p>
+        <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">{title}</h1>
+        <p className="mt-3 max-w-2xl leading-7 text-zinc-400">{description}</p>
+      </div>
+      <div className="rounded-2xl border border-white/10 bg-[#0d111a] p-5 shadow-xl shadow-black/20 sm:p-7">
+        {children}
+      </div>
+    </section>
+  )
+}
+
+function PasswordGeneratorPage() {
+  const [length, setLength] = useState(16)
+  const [includeUppercase, setIncludeUppercase] = useState(true)
+  const [includeNumbers, setIncludeNumbers] = useState(true)
+  const [includeSymbols, setIncludeSymbols] = useState(true)
+  const [password, setPassword] = useState("")
+  const [copied, setCopied] = useState(false)
+
+  function generatePassword() {
+    const lowercase = "abcdefghijklmnopqrstuvwxyz"
+    const uppercase = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    const numbers = "0123456789"
+    const symbols = "!@#$%^&*()-_=+[]{};:,.?"
+    const characterSet = [
+      lowercase,
+      ...(includeUppercase ? [uppercase] : []),
+      ...(includeNumbers ? [numbers] : []),
+      ...(includeSymbols ? [symbols] : []),
+    ].join("")
+    const limit = Math.floor(256 / characterSet.length) * characterSet.length
+    const result: string[] = []
+
+    while (result.length < length) {
+      const bytes = new Uint8Array(Math.max(16, length - result.length))
+      crypto.getRandomValues(bytes)
+      for (const byte of bytes) {
+        if (byte >= limit) continue
+        result.push(characterSet[byte % characterSet.length])
+        if (result.length === length) break
+      }
+    }
+
+    setPassword(result.join(""))
+    setCopied(false)
+  }
+
+  async function copyPassword() {
+    if (!password) return
+    await navigator.clipboard.writeText(password)
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 1800)
+  }
+
+  const options: { label: string; checked: boolean; onChange: (checked: boolean) => void }[] = [
+    { label: "Huruf besar (A-Z)", checked: includeUppercase, onChange: setIncludeUppercase },
+    { label: "Angka (0-9)", checked: includeNumbers, onChange: setIncludeNumbers },
+    { label: "Simbol (!@#...)", checked: includeSymbols, onChange: setIncludeSymbols },
+  ]
+
+  return (
+    <MiniAppShell
+      title="Password Generator"
+      description="Buat password acak langsung di browser. Password tidak dikirim ke server."
+    >
+      <label htmlFor="password-length" className="flex items-center justify-between text-sm font-medium text-zinc-200">
+        Panjang password <span className="rounded-md bg-white/10 px-2.5 py-1 text-white">{length}</span>
+      </label>
+      <input
+        id="password-length"
+        type="range"
+        min="8"
+        max="64"
+        value={length}
+        onChange={(event) => setLength(Number(event.target.value))}
+        className="mt-4 w-full accent-cyan-300"
+      />
+      <div className="mt-6 grid gap-3 sm:grid-cols-3">
+        {options.map(({ label, checked, onChange }) => (
+          <label key={label} className="flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 px-3 py-3 text-sm text-zinc-300">
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={(event) => onChange(event.target.checked)}
+              className="size-4 accent-cyan-300"
+            />
+            {label}
+          </label>
+        ))}
+      </div>
+      <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+        <input
+          aria-label="Password hasil generator"
+          readOnly
+          value={password}
+          placeholder="Password akan muncul di sini"
+          className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#07090f] px-4 py-3 font-mono text-sm text-white placeholder:text-zinc-600"
+        />
+        <Button
+          type="button"
+          onClick={copyPassword}
+          disabled={!password}
+          className="h-11 cursor-pointer rounded-lg border border-white/15 bg-white/10 px-4 text-white hover:!bg-white/15 hover:!text-white"
+        >
+          {copied ? <Check /> : <Copy />}
+          {copied ? "Tersalin" : "Salin"}
+        </Button>
+      </div>
+      <Button
+        type="button"
+        onClick={generatePassword}
+        className="mt-4 h-11 cursor-pointer rounded-lg bg-white px-5 text-zinc-950 hover:!bg-white hover:!text-zinc-950"
+      >
+        <LockKeyhole />
+        Generate Password
+      </Button>
+    </MiniAppShell>
+  )
+}
+
+function HashingPage() {
+  const [input, setInput] = useState("")
+  const [algorithm, setAlgorithm] = useState("SHA-256")
+  const [hash, setHash] = useState("")
+  const [error, setError] = useState("")
+  const [copied, setCopied] = useState(false)
+
+  async function generateHash(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError("")
+    setHash("")
+    setCopied(false)
+    try {
+      const data = new TextEncoder().encode(input)
+      const digest = await crypto.subtle.digest(algorithm, data)
+      const result = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")
+      setHash(result)
+    } catch {
+      setError("Hash tidak dapat dibuat. Pastikan browser mendukung Web Crypto dan halaman dibuka melalui HTTPS.")
+    }
+  }
+
+  async function copyHash() {
+    if (!hash) return
+    await navigator.clipboard.writeText(hash)
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 1800)
+  }
+
+  return (
+    <MiniAppShell
+      title="Hashing"
+      description="Buat hash teks menggunakan algoritma SHA. Semua proses berjalan lokal di browser."
+    >
+      <form onSubmit={generateHash}>
+        <label htmlFor="hash-input" className="mb-2 block text-sm font-medium text-zinc-200">Teks yang akan di-hash</label>
+        <textarea
+          id="hash-input"
+          value={input}
+          onChange={(event) => setInput(event.target.value)}
+          rows={5}
+          placeholder="Masukkan teks di sini..."
+          className="w-full resize-y rounded-lg border border-white/10 bg-[#07090f] px-4 py-3 text-sm leading-6 text-white placeholder:text-zinc-600 focus:border-cyan-300/60 focus:outline-none"
+        />
+        <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-end">
+          <label htmlFor="hash-algorithm" className="flex-1 text-sm font-medium text-zinc-200">
+            Algoritma
+            <select
+              id="hash-algorithm"
+              value={algorithm}
+              onChange={(event) => setAlgorithm(event.target.value)}
+              className="mt-2 block h-11 w-full rounded-lg border border-white/10 bg-[#07090f] px-3 text-sm text-white focus:border-cyan-300/60 focus:outline-none"
+            >
+              <option>SHA-256</option>
+              <option>SHA-384</option>
+              <option>SHA-512</option>
+            </select>
+          </label>
+          <Button type="submit" className="h-11 cursor-pointer rounded-lg bg-white px-5 text-zinc-950 hover:!bg-white hover:!text-zinc-950">
+            <Hash />
+            Buat Hash
+          </Button>
+        </div>
+      </form>
+      {error ? <p role="alert" className="mt-5 text-sm text-rose-300">{error}</p> : null}
+      {hash ? (
+        <div className="mt-6">
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <p className="text-sm font-medium text-zinc-200">Hasil {algorithm}</p>
+            <Button
+              type="button"
+              onClick={copyHash}
+              className="h-8 cursor-pointer rounded-lg border border-white/15 bg-white/10 px-3 text-xs text-white hover:!bg-white/15 hover:!text-white"
+            >
+              {copied ? <Check /> : <Copy />}
+              {copied ? "Tersalin" : "Salin"}
+            </Button>
+          </div>
+          <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-lg border border-white/10 bg-[#07090f] p-4 font-mono text-sm leading-6 text-cyan-100">{hash}</pre>
+        </div>
+      ) : null}
+      <p className="mt-5 text-xs leading-5 text-zinc-500">Hashing bersifat satu arah dan tidak dapat digunakan untuk mengenkripsi data.</p>
+    </MiniAppShell>
+  )
+}
+
 function parseDateValue(date: string) {
   const timestamp = new Date(date).getTime()
   return Number.isNaN(timestamp) ? 0 : timestamp
@@ -1551,6 +1854,10 @@ function App() {
         <BlogPage posts={posts} />
       ) : path === "/project" ? (
         <ProjectPage />
+      ) : path === "/mini-app/password-generator" ? (
+        <PasswordGeneratorPage />
+      ) : path === "/mini-app/hashing" ? (
+        <HashingPage />
       ) : isAvelenneLegalPage ? (
         <AvelenneLegalPage path={path} />
       ) : (
