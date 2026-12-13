@@ -20,6 +20,7 @@ import {
   Search,
   X,
 } from "lucide-react"
+import { argon2id, bcrypt } from "hash-wasm"
 
 import heroImg from "./assets/pp-compres.jpeg"
 import resumePdf from "./assets/resume.pdf"
@@ -70,6 +71,7 @@ const navItems = [
 const miniAppItems = [
   { label: "Password Generator", href: "/mini-app/password-generator", icon: LockKeyhole },
   { label: "Hashing", href: "/mini-app/hashing", icon: Hash },
+  { label: "Pasword Hash", href: "/mini-app/password-hash", icon: LockKeyhole },
 ]
 
 const learnCategories = [
@@ -1817,6 +1819,163 @@ function HashingPage() {
   )
 }
 
+type PasswordHashAlgorithm = "bcrypt" | "argon2id"
+
+function PasswordHashPage() {
+  const [password, setPassword] = useState("")
+  const [algorithm, setAlgorithm] = useState<PasswordHashAlgorithm>("argon2id")
+  const [memoryMiB, setMemoryMiB] = useState(64)
+  const [iterations, setIterations] = useState(3)
+  const [parallelism, setParallelism] = useState(4)
+  const [saltLength, setSaltLength] = useState(16)
+  const [hashLength, setHashLength] = useState(32)
+  const [bcryptCost, setBcryptCost] = useState(12)
+  const [hash, setHash] = useState("")
+  const [error, setError] = useState("")
+  const [copied, setCopied] = useState(false)
+  const [isGenerating, setIsGenerating] = useState(false)
+
+  async function generatePasswordHash(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError("")
+    setHash("")
+    setCopied(false)
+
+    if (!password) {
+      setError("Masukkan password yang ingin di-hash.")
+      return
+    }
+
+    if (algorithm === "argon2id" && (memoryMiB < 8 || memoryMiB > 256 || !Number.isInteger(memoryMiB) || iterations < 1 || iterations > 20 || !Number.isInteger(iterations) || parallelism < 1 || parallelism > 32 || !Number.isInteger(parallelism) || saltLength < 8 || saltLength > 64 || !Number.isInteger(saltLength) || hashLength < 16 || hashLength > 64 || !Number.isInteger(hashLength))) {
+      setError("Periksa parameter Argon2id. Memori: 8–256 MiB, iterasi: 1–20, paralelisme: 1–32, salt: 8–64 byte, dan panjang hash: 16–64 byte.")
+      return
+    }
+
+    if (algorithm === "bcrypt" && (bcryptCost < 4 || bcryptCost > 16 || !Number.isInteger(bcryptCost))) {
+      setError("Cost bcrypt harus berada di antara 4 dan 16.")
+      return
+    }
+
+    setIsGenerating(true)
+    try {
+      const salt = crypto.getRandomValues(new Uint8Array(algorithm === "argon2id" ? saltLength : 16))
+      const result = algorithm === "argon2id"
+        ? await argon2id({
+            password,
+            salt,
+            memorySize: memoryMiB * 1024,
+            iterations,
+            parallelism,
+            hashLength,
+            outputType: "encoded",
+          })
+        : await bcrypt({ password, salt, costFactor: bcryptCost, outputType: "encoded" })
+      setHash(result)
+    } catch {
+      setError("Hash tidak dapat dibuat. Coba kurangi parameter komputasi atau gunakan browser yang lebih baru.")
+    } finally {
+      setIsGenerating(false)
+    }
+  }
+
+  async function copyPasswordHash() {
+    if (!hash) return
+    await navigator.clipboard.writeText(hash)
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 1800)
+  }
+
+  function parameterInput(label: string, value: number, onChange: (value: number) => void, min: number, max: number, unit: string) {
+    return (
+      <label className="text-sm font-medium text-zinc-200">
+        {label}
+        <div className="mt-2 flex items-center gap-2">
+          <input
+            type="number"
+            min={min}
+            max={max}
+            value={value}
+            onChange={(event) => onChange(Number(event.target.value))}
+            className="h-11 w-full rounded-lg border border-white/10 bg-[#07090f] px-3 text-white focus:border-cyan-300/60 focus:outline-none"
+          />
+          <span className="w-14 shrink-0 text-xs text-zinc-500">{unit}</span>
+        </div>
+      </label>
+    )
+  }
+
+  return (
+    <MiniAppShell
+      title="Pasword Hash"
+      description="Buat password hash menggunakan Argon2id atau bcrypt. Password, salt, dan hash diproses langsung di browser."
+    >
+      <form onSubmit={generatePasswordHash}>
+        <label htmlFor="password-hash-algorithm" className="mb-5 block text-sm font-medium text-zinc-200">
+          Algoritma
+          <select
+            id="password-hash-algorithm"
+            value={algorithm}
+            onChange={(event) => setAlgorithm(event.target.value as PasswordHashAlgorithm)}
+            className="mt-2 block h-11 w-full rounded-lg border border-white/10 bg-[#07090f] px-3 text-sm text-white focus:border-cyan-300/60 focus:outline-none"
+          >
+            <option value="bcrypt">Bcrypt</option>
+            <option value="argon2id">Argon2id</option>
+          </select>
+        </label>
+
+        <label htmlFor="password-hash-input" className="mb-2 block text-sm font-medium text-zinc-200">Password</label>
+        <input
+          id="password-hash-input"
+          type="password"
+          autoComplete="new-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          placeholder="Masukkan password..."
+          className="w-full rounded-lg border border-white/10 bg-[#07090f] px-4 py-3 text-sm text-white placeholder:text-zinc-600 focus:border-cyan-300/60 focus:outline-none"
+        />
+
+        {algorithm === "argon2id" ? (
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            {parameterInput("Memori", memoryMiB, setMemoryMiB, 8, 256, "MiB")}
+            {parameterInput("Iterasi", iterations, setIterations, 1, 20, "kali")}
+            {parameterInput("Paralelisme", parallelism, setParallelism, 1, 32, "thread")}
+            {parameterInput("Salt", saltLength, setSaltLength, 8, 64, "byte")}
+            {parameterInput("Panjang hash", hashLength, setHashLength, 16, 64, "byte")}
+          </div>
+        ) : (
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            {parameterInput("Cost factor", bcryptCost, setBcryptCost, 4, 16, "2ⁿ putaran")}
+            <div className="rounded-lg border border-white/10 px-3 py-3 text-sm text-zinc-300">
+              Salt acak <span className="font-medium text-white">16 byte</span>
+              <p className="mt-1 text-xs leading-5 text-zinc-500">Panjang salt mengikuti format bcrypt.</p>
+            </div>
+          </div>
+        )}
+
+        <Button type="submit" disabled={isGenerating} className="mt-5 h-11 cursor-pointer rounded-lg bg-white px-5 text-zinc-950 hover:!bg-white hover:!text-zinc-950 disabled:cursor-wait disabled:opacity-60">
+          <LockKeyhole />
+          {isGenerating ? "Membuat hash..." : "Buat Password Hash"}
+        </Button>
+      </form>
+
+      {error ? <p role="alert" className="mt-5 text-sm text-rose-300">{error}</p> : null}
+      {hash ? (
+        <div className="mt-6">
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <p className="text-sm font-medium text-zinc-200">Hasil {algorithm === "argon2id" ? "Argon2id" : "Bcrypt"}</p>
+            <Button type="button" onClick={copyPasswordHash} className="h-8 cursor-pointer rounded-lg border border-white/15 bg-white/10 px-3 text-xs text-white hover:!bg-white/15 hover:!text-white">
+              {copied ? <Check /> : <Copy />}
+              {copied ? "Tersalin" : "Salin"}
+            </Button>
+          </div>
+          <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-lg border border-white/10 bg-[#07090f] p-4 font-mono text-sm leading-6 text-cyan-100">{hash}</pre>
+        </div>
+      ) : null}
+      <p className="mt-5 text-xs leading-5 text-zinc-500">Setiap hash menggunakan salt acak baru. Hash password bersifat satu arah; jangan gunakan hash ini sebagai pengganti enkripsi.</p>
+    </MiniAppShell>
+  )
+}
+
 function parseDateValue(date: string) {
   const timestamp = new Date(date).getTime()
   return Number.isNaN(timestamp) ? 0 : timestamp
@@ -1864,6 +2023,8 @@ function App() {
         <PasswordGeneratorPage />
       ) : path === "/mini-app/hashing" ? (
         <HashingPage />
+      ) : path === "/mini-app/password-hash" ? (
+        <PasswordHashPage />
       ) : isAvelenneLegalPage ? (
         <AvelenneLegalPage path={path} />
       ) : (
