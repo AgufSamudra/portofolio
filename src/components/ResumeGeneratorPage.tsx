@@ -47,13 +47,14 @@ const sample: Resume = {
     experience: [{ id: "sample-work", title: "Perusahaan Contoh", detail: "Software Engineer", period: "2022 – Present", bullets: "Built reporting tools for an operations team.\nImproved reliability by adding automated checks." }],
     education: [{ id: "sample-education", title: "Universitas Contoh", detail: "B.Sc. in Computer Science", period: "2018 – 2022", bullets: "" }],
     certifications: [{ id: "sample-certificate", title: "Cloud Fundamentals", detail: "Penerbit Contoh", period: "2023", bullets: "" }],
-    open: [{ id: "sample-open", title: "Open Data Explorer", detail: "React, SQL", period: "2024", bullets: "Built a dashboard for exploring public data." }],
-    internal: [{ id: "sample-internal", title: "Operations Dashboard", detail: "React, PostgreSQL", period: "2024", bullets: "Consolidated recurring reports into one dashboard." }],
+    open: [],
+    internal: [],
   },
 }
 
 const entryFields = ["title", "detail", "period"] as const
 const inputStyle = "mt-1.5 w-full rounded-lg border border-white/15 bg-[#07090f] px-3 py-2 text-sm text-white focus-visible:outline-2 focus-visible:outline-cyan-300"
+const editorButtonStyle = "border-white/20 bg-white/10 text-zinc-100 hover:bg-white/20 hover:text-white"
 const panelStyle = "rounded-xl border border-white/10 bg-[#0d111a] p-4 sm:p-5"
 const lines = (value: string) => value.split("\n").map((line) => line.trim()).filter(Boolean)
 const filled = (entry: Entry) => [entry.title, entry.detail, entry.period, entry.bullets].some((value) => value.trim())
@@ -68,7 +69,11 @@ function webLink(value: string) {
   }
 }
 
-function ResumePreview({ resume, includeProjects }: { resume: Resume; includeProjects: boolean }) {
+function RequiredMark() {
+  return <span className="ml-1 text-red-400"><span aria-hidden="true">*</span><span className="sr-only"> (wajib)</span></span>
+}
+
+function ResumePreview({ resume }: { resume: Resume }) {
   const contacts = [
     resume.name.trim(),
     resume.email.trim() && <a href={`mailto:${resume.email.trim()}`}>{resume.email.trim()}</a>,
@@ -125,7 +130,7 @@ function ResumePreview({ resume, includeProjects }: { resume: Resume; includePro
       </div>}
       {resume.summary.trim() && <><h2>Summary</h2><p className="resume-summary">{resume.summary.trim()}</p></>}
       {sections.slice(0, 3).map((section) => <div key={section.key}>{renderEntries(section)}</div>)}
-      {includeProjects && (resume.entries.open.some(filled) || resume.entries.internal.some(filled)) && (
+      {(resume.entries.open.some(filled) || resume.entries.internal.some(filled)) && (
         <div>
           <h2>Project</h2>
           {sections.slice(3).map((section) => <div key={section.key}>{renderEntries(section)}</div>)}
@@ -146,8 +151,13 @@ function ResumePreview({ resume, includeProjects }: { resume: Resume; includePro
 
 export function ResumeGeneratorPage() {
   const [resume, setResume] = useState<Resume>(sample)
-  const [includeProjects, setIncludeProjects] = useState(false)
-  const canPrint = Boolean(resume.name.trim())
+  const missingSections = [
+    !resume.name.trim() && "Data Kontak (nama lengkap)",
+    !resume.summary.trim() && "Summary",
+    !resume.entries.experience.some((entry) => entry.title.trim()) && "Experience (perusahaan)",
+    !resume.entries.education.some((entry) => entry.title.trim()) && "Education (institusi)",
+  ].filter(Boolean)
+  const canPrint = missingSections.length === 0
 
   function updateEntries(key: Section["key"], update: (entries: Entry[]) => Entry[]) {
     setResume((current) => ({ ...current, entries: { ...current.entries, [key]: update(current.entries[key]) } }))
@@ -156,7 +166,7 @@ export function ResumeGeneratorPage() {
   function renderSectionEditor(section: Section) {
     return (
       <details key={section.key} className={panelStyle}>
-        <summary className="cursor-pointer font-semibold">{section.title} <span className="ml-1 text-sm font-normal text-zinc-400">({resume.entries[section.key].length})</span></summary>
+        <summary className="cursor-pointer font-semibold">{section.title}{(section.key === "experience" || section.key === "education") && <RequiredMark />} <span className="ml-1 text-sm font-normal text-zinc-400">({resume.entries[section.key].length})</span></summary>
         <div className="mt-4 grid gap-3">
           {resume.entries[section.key].map((entry, index) => (
             <fieldset key={entry.id} className="grid min-w-0 gap-3 rounded-lg border border-white/10 p-3">
@@ -175,12 +185,12 @@ export function ResumeGeneratorPage() {
                   updateEntries(section.key, (entries) => entries.map((item) => item.id === entry.id ? { ...item, bullets } : item))
                 }} />
               </label>
-              <Button size="sm" variant="outline" className="justify-self-start" onClick={() => updateEntries(section.key, (entries) => entries.filter((item) => item.id !== entry.id))}>
+              <Button size="sm" variant="outline" className={`justify-self-start ${editorButtonStyle}`} onClick={() => updateEntries(section.key, (entries) => entries.filter((item) => item.id !== entry.id))}>
                 <X className="size-4" /> Hapus entri {index + 1}
               </Button>
             </fieldset>
           ))}
-          <Button size="sm" variant="outline" className="justify-self-start" onClick={() => {
+          <Button size="sm" variant="outline" className={`justify-self-start ${editorButtonStyle}`} onClick={() => {
             const id = crypto.randomUUID()
             updateEntries(section.key, (entries) => [...entries, { id, title: "", detail: "", period: "", bullets: "" }])
           }}>
@@ -198,18 +208,21 @@ export function ResumeGeneratorPage() {
           <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">Resume Generator</h1>
           <p className="mt-3 text-zinc-400">Isi data, periksa pratinjau, lalu simpan resume sebagai PDF.</p>
         </div>
-        <Button onClick={() => window.print()} disabled={!canPrint} className="bg-cyan-300 text-zinc-950 hover:bg-cyan-200">
-          <Download className="size-4" /> Cetak / Simpan PDF
-        </Button>
+        <div className="flex flex-col items-start gap-2 sm:items-end">
+          <Button onClick={() => window.print()} disabled={!canPrint} className="bg-cyan-300 text-zinc-950 hover:bg-cyan-200">
+            <Download className="size-4" /> Cetak / Simpan PDF
+          </Button>
+          {!canPrint && <p className="max-w-sm text-sm text-zinc-400" role="status">Lengkapi {missingSections.join(", ")} untuk menyimpan PDF.</p>}
+        </div>
       </div>
       <div className="resume-layout grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,794px)]">
         <div className="resume-editor grid gap-4">
           <div className={panelStyle}>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-semibold">Data kontak</h2>
+              <h2 className="font-semibold">Data Kontak<RequiredMark /></h2>
               <div className="flex gap-2">
-                <Button size="sm" variant="outline" onClick={() => setResume(sample)}>Muat contoh</Button>
-                <Button size="sm" variant="outline" onClick={() => setResume(blank)}>Kosongkan</Button>
+                <Button size="sm" variant="outline" className={editorButtonStyle} onClick={() => setResume(sample)}>Muat contoh</Button>
+                <Button size="sm" variant="outline" className={editorButtonStyle} onClick={() => setResume(blank)}>Kosongkan</Button>
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
@@ -222,17 +235,17 @@ export function ResumeGeneratorPage() {
             </div>
           </div>
           <label className={`${panelStyle} text-sm text-zinc-300`}>
-            <span className="text-base font-semibold text-zinc-100">Summary</span>
-            <textarea className={inputStyle} rows={4} value={resume.summary}
+            <span className="text-base font-semibold text-zinc-100">Summary<RequiredMark /></span>
+            <textarea className={inputStyle} rows={4} required value={resume.summary}
               onChange={(event) => setResume({ ...resume, summary: event.target.value })} />
           </label>
           {sections.slice(0, 3).map(renderSectionEditor)}
-          <label className={`${panelStyle} flex cursor-pointer items-center gap-3 text-sm text-zinc-300`}>
-            <input type="checkbox" className="size-4 accent-cyan-300" checked={includeProjects}
-              onChange={(event) => setIncludeProjects(event.target.checked)} />
-            Sertakan bagian Project
-          </label>
-          {includeProjects && sections.slice(3).map(renderSectionEditor)}
+          <details className={panelStyle}>
+            <summary className="cursor-pointer font-semibold">Project <span className="ml-1 text-sm font-normal text-zinc-400">({resume.entries.open.length + resume.entries.internal.length})</span></summary>
+            <div className="mt-4 grid gap-3">
+              {sections.slice(3).map(renderSectionEditor)}
+            </div>
+          </details>
           <label className={`${panelStyle} text-sm text-zinc-300`}>
             <span className="text-base font-semibold text-zinc-100">Skill</span>
             <textarea className={inputStyle} rows={4} value={resume.skills} placeholder="Tools: React, SQL"
@@ -244,7 +257,7 @@ export function ResumeGeneratorPage() {
             <h2 className="flex items-center gap-2 font-semibold"><FileText className="size-4" /> Pratinjau</h2>
             <span className="text-zinc-400">A4 · Arial 11 / 12 pt</span>
           </div>
-          <ResumePreview resume={resume} includeProjects={includeProjects} />
+          <ResumePreview resume={resume} />
         </section>
       </div>
     </section>
