@@ -1,0 +1,99 @@
+.resume-paper {
+  min-height: 297mm;
+  padding: 5.08mm;
+  background: white;
+  color: black;
+  font: 11pt/1.15 Arial, "Liberation Sans", sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.resume-paper p {
+  margin: 0;
+}
+
+.resume-paper h2 {
+  margin: 18pt 0 6pt;
+}
+
+.resume-paper h3 {
+  margin: 16pt 0 4pt;
+}
+
+.resume-paper h2,
+.resume-paper h3 {
+  font-size: 12pt;
+  font-weight: bold;
+  break-after: avoid;
+}
+
+.resume-paper a {
+  color: #1155cc;
+  text-decoration: underline;
+}
+
+.resume-contact {
+  text-align: center;
+  font-weight: bold;
+  break-inside: avoid;
+}
+
+.resume-summary {
+  text-align: justify;
+  white-space: pre-wrap;
+}
+
+.resume-entry-title,
+.resume-entry-detail {
+  break-after: avoid;
+}
+
+.resume-muted {
+  color: #999;
+}
+
+.resume-paper ul {
+  margin: 0;
+  padding-left: 36pt;
+  list-style-type: disc;
+}
+
+.resume-paper li {
+  break-inside: avoid;
+  padding-left: 0;
+}
+
+@page resume-sheet {
+  size: A4;
+  margin: 5.08mm;
+}
+
+@media print {
+  .resume-generator {
+    page: resume-sheet;
+  }
+
+  body:has(.resume-generator),
+  main:has(> .resume-generator),
+  .resume-generator,
+  .resume-generator .resume-layout,
+  .resume-generator .resume-preview,
+  .resume-generator .resume-paper {
+    display: block;
+    width: auto;
+    min-height: 0;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+    background: white;
+  }
+
+  main:has(> .resume-generator) > :not(.resume-generator),
+  .resume-generator .resume-toolbar,
+  .resume-generator .resume-editor,
+  .resume-generator .resume-preview-label {
+    display: none;
+  }
+}

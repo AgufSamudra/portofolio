@@ -10,7 +10,7 @@ import {
   Check,
   Clock3,
   Copy,
-  Download,
+  FileText,
   GraduationCap,
   Hash,
   LockKeyhole,
@@ -23,8 +23,8 @@ import {
 import { argon2id, bcrypt } from "hash-wasm"
 
 import heroImg from "./assets/pp-compres.jpeg"
-import resumePdf from "./assets/resume.pdf"
 import { Button } from "@/components/ui/button"
+import { ResumeGeneratorPage } from "@/components/ResumeGeneratorPage"
 import { AvelenneLegalPage } from "@/components/AvelenneLegalPage"
 
 type BlogPost = {
@@ -69,6 +69,7 @@ const navItems = [
 ]
 
 const miniAppItems = [
+  { label: "Resume Generator", href: "/mini-app/resume-generator", icon: FileText },
   { label: "Password Generator", href: "/mini-app/password-generator", icon: LockKeyhole },
   { label: "Hashing", href: "/mini-app/hashing", icon: Hash },
   { label: "Pasword Hash", href: "/mini-app/password-hash", icon: LockKeyhole },
@@ -1039,10 +1040,10 @@ function HomePage({ latestPosts }: { latestPosts: BlogPost[] }) {
                 size="lg"
                 className="h-12 cursor-pointer rounded-lg bg-white px-4 text-base text-zinc-950 transition duration-200 hover:-translate-y-0.5 hover:!bg-white hover:!text-zinc-950 active:translate-y-0"
               >
-                <a href={resumePdf} download="Gufranaka-Samudra-Resume.pdf">
-                  Download Resume
-                  <Download className="size-4" />
-                </a>
+                <AppLink href="/mini-app/resume-generator">
+                  Resume Generator
+                  <FileText className="size-4" />
+                </AppLink>
               </Button>
             </div>
             <div className="mt-5 flex items-center gap-3">
@@ -2034,6 +2035,8 @@ function App() {
         <BlogPage posts={posts} />
       ) : path === "/project" ? (
         <ProjectPage />
+      ) : path === "/mini-app/resume-generator" ? (
+        <ResumeGeneratorPage />
       ) : path === "/mini-app/password-generator" ? (
         <PasswordGeneratorPage />
       ) : path === "/mini-app/hashing" ? (
