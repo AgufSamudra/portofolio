@@ -1685,7 +1685,7 @@ function PasswordGeneratorPage() {
         id="password-length"
         type="range"
         min="8"
-        max="64"
+        max="2000"
         value={length}
         onChange={(event) => setLength(Number(event.target.value))}
         className="mt-4 w-full accent-cyan-300"
