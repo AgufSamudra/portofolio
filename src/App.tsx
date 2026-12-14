@@ -1625,7 +1625,10 @@ function MiniAppShell({
 }
 
 function PasswordGeneratorPage() {
-  const [length, setLength] = useState(16)
+  const minLength = 8
+  const maxLength = 2000
+  const [lengthInput, setLengthInput] = useState("16")
+  const length = Math.min(maxLength, Math.max(minLength, Math.trunc(Number(lengthInput))))
   const [includeUppercase, setIncludeUppercase] = useState(true)
   const [includeNumbers, setIncludeNumbers] = useState(true)
   const [includeSymbols, setIncludeSymbols] = useState(true)
@@ -1633,6 +1636,7 @@ function PasswordGeneratorPage() {
   const [copied, setCopied] = useState(false)
 
   function generatePassword() {
+    setLengthInput(String(length))
     const lowercase = "abcdefghijklmnopqrstuvwxyz"
     const uppercase = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
     const numbers = "0123456789"
@@ -1678,16 +1682,27 @@ function PasswordGeneratorPage() {
       title="Password Generator"
       description="Buat password acak langsung di browser. Password tidak dikirim ke server."
     >
-      <label htmlFor="password-length" className="flex items-center justify-between text-sm font-medium text-zinc-200">
-        Panjang password <span className="rounded-md bg-white/10 px-2.5 py-1 text-white">{length}</span>
-      </label>
+      <div className="flex items-center justify-between gap-3 text-sm font-medium text-zinc-200">
+        <label htmlFor="password-length">Panjang password</label>
+        <input
+          id="password-length"
+          type="number"
+          inputMode="numeric"
+          min={minLength}
+          max={maxLength}
+          value={lengthInput}
+          onChange={(event) => setLengthInput(event.target.value)}
+          onBlur={() => setLengthInput(String(length))}
+          className="w-24 rounded-md border border-white/15 bg-white/10 px-2.5 py-1 text-right text-white focus-visible:outline-2 focus-visible:outline-cyan-300"
+        />
+      </div>
       <input
-        id="password-length"
+        aria-label="Slider panjang password"
         type="range"
-        min="8"
-        max="2000"
+        min={minLength}
+        max={maxLength}
         value={length}
-        onChange={(event) => setLength(Number(event.target.value))}
+        onChange={(event) => setLengthInput(event.target.value)}
         className="mt-4 w-full accent-cyan-300"
       />
       <div className="mt-6 grid gap-3 sm:grid-cols-3">
