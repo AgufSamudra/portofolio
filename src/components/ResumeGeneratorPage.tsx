@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Download, FileText, Plus, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import "./ResumeGeneratorPage.css"
@@ -73,7 +73,7 @@ function RequiredMark() {
   return <span className="ml-1 text-red-400"><span aria-hidden="true">*</span><span className="sr-only"> (wajib)</span></span>
 }
 
-function ResumePreview({ resume }: { resume: Resume }) {
+function ResumePreview({ resume, previewRef }: { resume: Resume; previewRef: React.Ref<HTMLElement> }) {
   const contacts = [
     resume.name.trim(),
     resume.email.trim() && <a href={`mailto:${resume.email.trim()}`}>{resume.email.trim()}</a>,
@@ -123,7 +123,7 @@ function ResumePreview({ resume }: { resume: Resume }) {
   }
 
   return (
-    <article className="resume-paper" lang="en" aria-label="Pratinjau resume">
+    <article ref={previewRef} className="resume-paper" lang="en" aria-label="Pratinjau resume">
       {(contacts.length > 0 || resume.website.trim()) && <div className="resume-contact">
         <p>{contacts.map((contact, index) => <span key={index}>{index > 0 && " | "}{contact}</span>)}</p>
         {resume.website.trim() && <p><a href={webLink(resume.website)}>{resume.website.trim()}</a></p>}
@@ -151,13 +151,33 @@ function ResumePreview({ resume }: { resume: Resume }) {
 
 export function ResumeGeneratorPage() {
   const [resume, setResume] = useState<Resume>(sample)
+  const previewRef = useRef<HTMLElement>(null)
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState("")
   const missingSections = [
     !resume.name.trim() && "Data Kontak (nama lengkap)",
     !resume.summary.trim() && "Summary",
     !resume.entries.experience.some((entry) => entry.title.trim()) && "Experience (perusahaan)",
     !resume.entries.education.some((entry) => entry.title.trim()) && "Education (institusi)",
   ].filter(Boolean)
-  const canPrint = missingSections.length === 0
+  const canExport = missingSections.length === 0
+
+  async function exportPdf() {
+    const preview = previewRef.current
+    if (!preview || !canExport || exporting) return
+
+    const snapshot = preview.cloneNode(true) as HTMLElement
+    setExporting(true)
+    setExportError("")
+    try {
+      const { downloadResumePdf } = await import("./resumePdf")
+      await downloadResumePdf(snapshot, resume.name)
+    } catch {
+      setExportError("Gagal mengunduh PDF. Silakan coba lagi.")
+    } finally {
+      setExporting(false)
+    }
+  }
 
   function updateEntries(key: Section["key"], update: (entries: Entry[]) => Entry[]) {
     setResume((current) => ({ ...current, entries: { ...current.entries, [key]: update(current.entries[key]) } }))
@@ -209,10 +229,11 @@ export function ResumeGeneratorPage() {
           <p className="mt-3 text-zinc-400">Isi data, periksa pratinjau, lalu simpan resume sebagai PDF.</p>
         </div>
         <div className="flex flex-col items-start gap-2 sm:items-end">
-          <Button onClick={() => window.print()} disabled={!canPrint} className="bg-cyan-300 text-zinc-950 hover:bg-cyan-200">
-            <Download className="size-4" /> Cetak / Simpan PDF
+          <Button onClick={exportPdf} disabled={!canExport || exporting} className="bg-cyan-300 text-zinc-950 hover:bg-cyan-200">
+            <Download className="size-4" /> {exporting ? "Menyiapkan PDF…" : "Unduh PDF A4"}
           </Button>
-          {!canPrint && <p className="max-w-sm text-sm text-zinc-400" role="status">Lengkapi {missingSections.join(", ")} untuk menyimpan PDF.</p>}
+          {exportError && <p className="text-sm text-red-400" role="alert">{exportError}</p>}
+          {!canExport && <p className="max-w-sm text-sm text-zinc-400" role="status">Lengkapi {missingSections.join(", ")} untuk menyimpan PDF.</p>}
         </div>
       </div>
       <div className="resume-layout grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,794px)]">
@@ -257,7 +278,7 @@ export function ResumeGeneratorPage() {
             <h2 className="flex items-center gap-2 font-semibold"><FileText className="size-4" /> Pratinjau</h2>
             <span className="text-zinc-400">A4 · Arial 11 / 12 pt</span>
           </div>
-          <ResumePreview resume={resume} />
+          <ResumePreview resume={resume} previewRef={previewRef} />
         </section>
       </div>
     </section>
