@@ -77,6 +77,109 @@ function DetailsBlock({ value }: { value: unknown }) {
   )
 }
 
+function sampleRequestSchema(document: ApiObject, value: unknown, ancestors: ApiObject[] = []): unknown {
+  const schema = resolveReference(document, value)
+  if (schema.readOnly === true || schema.$ref || ancestors.includes(schema) || ancestors.length >= 12) return undefined
+
+  for (const key of ["example", "const", "default"]) {
+    if (Object.hasOwn(schema, key)) return schema[key]
+  }
+  for (const values of [schema.examples, schema.enum]) {
+    if (Array.isArray(values) && values.length) return values[0]
+  }
+
+  const next = [...ancestors, schema]
+  const alternatives = [schema.oneOf, schema.anyOf].find(Array.isArray)
+  const parts = [...(Array.isArray(schema.allOf) ? schema.allOf : []), ...(alternatives?.slice(0, 1) ?? [])]
+  const samples = parts.map((part) => sampleRequestSchema(document, part, next))
+  const properties = Object.entries(asObject(schema.properties))
+  const type = Array.isArray(schema.type) ? schema.type.find((entry) => entry !== "null") : schema.type
+
+  if (type === "object" || schema.properties || samples.some((sample) => Object.keys(asObject(sample)).length)) {
+    return Object.assign(
+      Object.create(null),
+      ...samples.map(asObject),
+      Object.fromEntries(properties.map(([name, property]) => [name, sampleRequestSchema(document, property, next)])),
+    )
+  }
+  if (type === "array" || schema.items) {
+    const item = sampleRequestSchema(document, schema.items, next)
+    return item === undefined || schema.maxItems === 0 ? [] : [item]
+  }
+  if (type === "integer" || type === "number") return typeof schema.minimum === "number" ? schema.minimum : 0
+  if (type === "boolean") return true
+  if (type === "null") return null
+  if (type === "string") return schema.format === "binary" ? "(binary)" : "string"
+  return samples.find((sample) => sample !== undefined)
+}
+
+const selectStyle = "max-w-full rounded-lg border border-white/15 bg-[#0d111a] px-3 py-2 text-sm text-white"
+
+function RequestBody({ body, document }: { body: ApiObject; document: ApiObject }) {
+  const [media, setMedia] = useState("")
+  const [exampleName, setExampleName] = useState("")
+  const [showSchema, setShowSchema] = useState(false)
+  const content = asObject(body.content)
+  const mediaTypes = Object.keys(content)
+  const mediaType = media || mediaTypes[0]
+  const entry = asObject(content[mediaType])
+  const examples = Object.entries(asObject(entry.examples))
+  const selectedExample = examples.find(([name]) => name === exampleName) ?? examples[0]
+  const example = resolveReference(document, selectedExample?.[1])
+  const hasSchema = entry.schema !== undefined
+
+  let payload: unknown
+  if (!showSchema) {
+    if (Object.hasOwn(example, "value")) payload = example.value
+    else if (!selectedExample && Object.hasOwn(entry, "example")) payload = entry.example
+    else if (!example.externalValue && hasSchema) payload = sampleRequestSchema(document, entry.schema)
+  }
+
+  return (
+    <section>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="font-semibold text-white">
+          Request body
+          {body.required === true && <span className="ml-2 text-xs font-medium text-amber-200">Wajib</span>}
+        </h3>
+        {mediaTypes.length > 1 ? (
+          <select aria-label="Tipe konten request body" className={selectStyle} value={mediaType} onChange={(event) => {
+            setMedia(event.target.value)
+            setExampleName("")
+            setShowSchema(false)
+          }}>
+            {mediaTypes.map((type) => <option key={type}>{type}</option>)}
+          </select>
+        ) : <code className="text-sm text-cyan-200">{mediaType}</code>}
+      </div>
+      <Description value={body.description} />
+      {mediaType ? (
+        <>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button type="button" aria-pressed={!showSchema} className={selectStyle + " aria-pressed:border-cyan-200 aria-pressed:text-cyan-200"} onClick={() => setShowSchema(false)}>Contoh nilai</button>
+            {hasSchema && <button type="button" aria-pressed={showSchema} className={selectStyle + " aria-pressed:border-cyan-200 aria-pressed:text-cyan-200"} onClick={() => setShowSchema(true)}>Skema</button>}
+            {!showSchema && examples.length > 1 && (
+              <select aria-label="Contoh request body" className={selectStyle} value={selectedExample?.[0]} onChange={(event) => setExampleName(event.target.value)}>
+                {examples.map(([name, value]) => <option key={name} value={name}>{asText(resolveReference(document, value).summary) || name}</option>)}
+              </select>
+            )}
+          </div>
+          {showSchema ? <DetailsBlock value={entry.schema === false || entry.schema === true ? entry.schema : resolveReference(document, entry.schema)} /> : (
+            <>
+              <Description value={example.description} />
+              {payload === undefined ? (
+                <p className="mt-3 break-words text-sm text-zinc-400">{asText(example.externalValue) || "Contoh payload tidak tersedia."}</p>
+              ) : typeof payload === "string" && !/(?:\/|\+)json(?:;|$)/i.test(mediaType) ? (
+                <pre className="mt-2 overflow-auto rounded-lg bg-black/30 p-3 text-xs leading-6 text-zinc-300">{payload}</pre>
+              ) : <DetailsBlock value={payload} />}
+            </>
+          )}
+        </>
+      ) : <Description value={body.$ref} />}
+    </section>
+  )
+}
+
 function Operation({ method, path, operation, sharedParameters, document }: {
   method: string
   path: string
@@ -93,7 +196,15 @@ function Operation({ method, path, operation, sharedParameters, document }: {
       parameters.set(key, parameter)
     }
   }
-  const requestBody = resolveReference(document, operation.requestBody)
+  const bodyParameter = document.swagger === "2.0" ? [...parameters.values()].find((parameter) => parameter.in === "body") : undefined
+  const consumes = operation.consumes ?? document.consumes
+  const mediaTypes = Array.isArray(consumes) && consumes.length ? consumes : ["application/json"]
+  const requestBody = bodyParameter ? {
+    required: bodyParameter.required,
+    description: bodyParameter.description,
+    content: Object.fromEntries(mediaTypes.map((type) => [type, { schema: bodyParameter.schema }])),
+  } : resolveReference(document, operation.requestBody)
+  const shownParameters = [...parameters].filter(([, parameter]) => parameter !== bodyParameter)
   const responses = Object.entries(asObject(operation.responses))
 
   return (
@@ -106,10 +217,10 @@ function Operation({ method, path, operation, sharedParameters, document }: {
       </summary>
       <div className="space-y-5 border-t border-white/10 p-4">
         <Description value={operation.description} />
-        {parameters.size > 0 && (
+        {shownParameters.length > 0 && (
           <section>
             <h3 className="font-semibold text-white">Parameter</h3>
-            {[...parameters].map(([key, parameter]) => (
+            {shownParameters.map(([key, parameter]) => (
               <details className="mt-2 text-sm text-zinc-300" key={key}>
                 <summary className="cursor-pointer break-words">
                   <code>{asText(parameter.name) || asText(parameter.$ref)}</code>
@@ -122,13 +233,7 @@ function Operation({ method, path, operation, sharedParameters, document }: {
             ))}
           </section>
         )}
-        {Object.keys(requestBody).length > 0 && (
-          <section>
-            <h3 className="font-semibold text-white">Request body</h3>
-            <Description value={requestBody.description} />
-            <DetailsBlock value={requestBody} />
-          </section>
-        )}
+        {Object.keys(requestBody).length > 0 && <RequestBody body={requestBody} document={document} />}
         {responses.length > 0 && (
           <section>
             <h3 className="font-semibold text-white">Respons</h3>
@@ -183,9 +288,29 @@ export function OpenApiViewerPage() {
       return Object.keys(operation).length ? [{ method, path, operation, sharedParameters: pathItem.parameters }] : []
     })
   })
-  const matches = endpoints.filter(({ method, path, operation }) =>
-    `${method} ${path} ${asText(operation.summary)} ${asText(operation.operationId)}`.toLowerCase().includes(query.trim().toLowerCase()),
-  )
+  const tags = new Map<string, string>()
+  if (Array.isArray(document.tags)) {
+    for (const entry of document.tags) {
+      const tag = asObject(entry)
+      const name = asText(tag.name)
+      if (name) tags.set(name, asText(tag.description))
+    }
+  }
+  const groups = new Map([...tags.keys()].map((tag) => [tag, [] as typeof endpoints]))
+  const search = query.trim().toLowerCase()
+  let matchCount = 0
+  for (const endpoint of endpoints) {
+    const { method, path, operation } = endpoint
+    const names = Array.isArray(operation.tags) ? operation.tags.map(asText).filter(Boolean) : []
+    const endpointTags = new Set(names.length ? names : ["default"])
+    const searchable = `${method} ${path} ${asText(operation.summary)} ${asText(operation.operationId)}`.toLowerCase()
+    const matchingTags = [...endpointTags].filter((name) => searchable.includes(search) || name.toLowerCase().includes(search))
+    if (matchingTags.length) matchCount++
+    for (const name of matchingTags) {
+      if (!groups.has(name)) groups.set(name, [])
+      groups.get(name)?.push(endpoint)
+    }
+  }
   const servers = Array.isArray(document.servers) ? document.servers : []
   const schemas = Object.entries(asObject(asObject(document.components).schemas ?? document.definitions))
 
@@ -234,12 +359,12 @@ export function OpenApiViewerPage() {
 
           <section>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-xl font-semibold text-white">Endpoint <span className="ml-1 text-sm text-zinc-400">({matches.length})</span></h2>
+              <h2 className="text-xl font-semibold text-white">Endpoint <span className="ml-1 text-sm text-zinc-400">({matchCount})</span></h2>
               {endpoints.length > 0 && (
                 <input
                   type="search"
                   aria-label="Cari endpoint"
-                  placeholder="Cari method, path, atau nama"
+                  placeholder="Cari endpoint atau tag"
                   className="w-full rounded-lg border border-white/15 bg-[#0d111a] px-3 py-2 text-sm text-white sm:w-72"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
@@ -247,8 +372,18 @@ export function OpenApiViewerPage() {
               )}
             </div>
             <div className="space-y-2">
-              {matches.map((endpoint) => <Operation key={`${endpoint.method} ${endpoint.path}`} {...endpoint} document={document} />)}
-              {matches.length === 0 && <p className="text-sm text-zinc-400">{endpoints.length ? "Tidak ada endpoint yang cocok." : "Spesifikasi ini belum memiliki endpoint."}</p>}
+              {[...groups].filter(([, operations]) => operations.length).map(([tag, operations]) => (
+                <details key={tag} open className="group border-b border-white/10 pb-3">
+                  <summary className="cursor-pointer break-words py-2 text-base font-semibold text-white">
+                    {tag} <span className="ml-1 text-sm font-normal text-zinc-400">({operations.length})</span>
+                  </summary>
+                  <Description value={tags.get(tag)} />
+                  <div className="mt-3 space-y-2">
+                    {operations.map((endpoint) => <Operation key={`${endpoint.method} ${endpoint.path}`} {...endpoint} document={document} />)}
+                  </div>
+                </details>
+              ))}
+              {matchCount === 0 && <p className="text-sm text-zinc-400">{endpoints.length ? "Tidak ada endpoint yang cocok." : "Spesifikasi ini belum memiliki endpoint."}</p>}
             </div>
           </section>
 
