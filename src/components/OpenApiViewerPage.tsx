@@ -79,9 +79,9 @@ function DetailsBlock({ value }: { value: unknown }) {
   )
 }
 
-function sampleRequestSchema(document: ApiObject, value: unknown, ancestors: ApiObject[] = []): unknown {
+function sampleSchema(document: ApiObject, value: unknown, direction: "request" | "response", ancestors: ApiObject[] = []): unknown {
   const schema = resolveReference(document, value)
-  if (schema.readOnly === true || schema.$ref || ancestors.includes(schema) || ancestors.length >= 12) return undefined
+  if (schema[direction === "request" ? "readOnly" : "writeOnly"] === true || schema.$ref || ancestors.includes(schema) || ancestors.length >= 12) return undefined
 
   for (const key of ["example", "const", "default"]) {
     if (Object.hasOwn(schema, key)) return schema[key]
@@ -93,7 +93,7 @@ function sampleRequestSchema(document: ApiObject, value: unknown, ancestors: Api
   const next = [...ancestors, schema]
   const alternatives = [schema.oneOf, schema.anyOf].find(Array.isArray)
   const parts = [...(Array.isArray(schema.allOf) ? schema.allOf : []), ...(alternatives?.slice(0, 1) ?? [])]
-  const samples = parts.map((part) => sampleRequestSchema(document, part, next))
+  const samples = parts.map((part) => sampleSchema(document, part, direction, next))
   const properties = Object.entries(asObject(schema.properties))
   const type = Array.isArray(schema.type) ? schema.type.find((entry) => entry !== "null") : schema.type
 
@@ -101,11 +101,11 @@ function sampleRequestSchema(document: ApiObject, value: unknown, ancestors: Api
     return Object.assign(
       Object.create(null),
       ...samples.map(asObject),
-      Object.fromEntries(properties.map(([name, property]) => [name, sampleRequestSchema(document, property, next)])),
+      Object.fromEntries(properties.map(([name, property]) => [name, sampleSchema(document, property, direction, next)])),
     )
   }
   if (type === "array" || schema.items) {
-    const item = sampleRequestSchema(document, schema.items, next)
+    const item = sampleSchema(document, schema.items, direction, next)
     return item === undefined || schema.maxItems === 0 ? [] : [item]
   }
   if (type === "integer" || type === "number") return typeof schema.minimum === "number" ? schema.minimum : 0
@@ -258,7 +258,7 @@ function RequestBody({ body, document }: { body: ApiObject; document: ApiObject 
   if (!showSchema) {
     if (Object.hasOwn(example, "value")) payload = example.value
     else if (!selectedExample && Object.hasOwn(entry, "example")) payload = entry.example
-    else if (!example.externalValue && hasSchema) payload = sampleRequestSchema(document, entry.schema)
+    else if (!example.externalValue && hasSchema) payload = sampleSchema(document, entry.schema, "request")
   }
 
   return (
@@ -320,6 +320,152 @@ function RequestBody({ body, document }: { body: ApiObject; document: ApiObject 
   )
 }
 
+function ResponseSchema({ document, value, ancestors = [] }: {
+  document: ApiObject
+  value: unknown
+  ancestors?: ApiObject[]
+}) {
+  if (typeof value === "boolean") return <p className="text-sm text-zinc-400">{value ? "Menerima nilai apa pun." : "Skema tidak mengizinkan nilai apa pun."}</p>
+
+  const schema = resolveReference(document, value)
+  const reference = asText(asObject(value).$ref)
+  if (ancestors.includes(schema) || ancestors.length >= 12) {
+    return <p className="break-all text-xs text-zinc-400">{reference || "Skema bersarang"}</p>
+  }
+
+  const next = [...ancestors, schema]
+  const required = Array.isArray(schema.required) ? schema.required : []
+  const properties = Object.entries(asObject(schema.properties)).filter(([, property]) => resolveReference(document, property).writeOnly !== true)
+  const branches = [
+    ...(schema.items !== undefined ? [{ name: "Item array", value: schema.items }] : []),
+    ...["allOf", "oneOf", "anyOf"].flatMap((key) => {
+      const entries = schema[key]
+      return Array.isArray(entries) ? entries.map((value, index) => ({ name: `${key} ${index + 1}`, value })) : []
+    }),
+    ...(schema.additionalProperties !== undefined ? [{ name: "Properti tambahan", value: schema.additionalProperties }] : []),
+  ]
+
+  return (
+    <div className={fieldsStyle}>
+      <FieldRow name={asText(schema.title) || reference.split("/").at(-1) || "Payload"} schema={schema} definition={schema} required={false} document={document} example={schema.example} />
+      {properties.map(([name, property]) => {
+        const field = resolveReference(document, property)
+        const nested = field.properties || field.items || field.allOf || field.oneOf || field.anyOf || field.additionalProperties !== undefined
+        return (
+          <div key={name}>
+            <FieldRow name={name} schema={field} definition={field} required={required.includes(name)} document={document} example={field.example} />
+            {nested ? (
+              <details className="mx-4 mb-3 rounded-lg border border-white/10 px-3 py-2">
+                <summary className="cursor-pointer text-xs text-cyan-200">Lihat struktur {name}</summary>
+                <div className="mt-2"><ResponseSchema document={document} value={property} ancestors={next} /></div>
+              </details>
+            ) : null}
+          </div>
+        )
+      })}
+      {branches.map((branch) => (
+        <details key={branch.name} className="px-4 py-3">
+          <summary className="cursor-pointer text-sm text-cyan-200">{branch.name}</summary>
+          <div className="mt-2"><ResponseSchema document={document} value={branch.value} ancestors={next} /></div>
+        </details>
+      ))}
+    </div>
+  )
+}
+
+function ResponseDetails({ status, response, document, produces }: {
+  status: string
+  response: unknown
+  document: ApiObject
+  produces: unknown
+}) {
+  const [selectedMedia, setSelectedMedia] = useState("")
+  const [selectedExample, setSelectedExample] = useState("")
+  const [showSchema, setShowSchema] = useState(false)
+  const details = resolveReference(document, response)
+  const legacyExamples = asObject(details.examples)
+  const legacyTypes = new Set([
+    ...Object.keys(legacyExamples),
+    ...(details.schema !== undefined ? (Array.isArray(produces) && produces.length ? produces.map(asText).filter(Boolean) : ["application/json"]) : []),
+  ])
+  const content = document.swagger === "2.0"
+    ? Object.fromEntries([...legacyTypes].map((type) => [type, { schema: details.schema, example: legacyExamples[type] }]))
+    : asObject(details.content)
+  const mediaTypes = Object.keys(content)
+  const mediaType = selectedMedia || mediaTypes[0]
+  const entry = asObject(content[mediaType])
+  const examples = Object.entries(asObject(entry.examples))
+  const exampleEntry = examples.find(([name]) => name === selectedExample) ?? examples[0]
+  const example = resolveReference(document, exampleEntry?.[1])
+  const headers = Object.entries(asObject(details.headers))
+  const hasSchema = entry.schema !== undefined
+
+  let payload: unknown
+  if (!showSchema) {
+    if (Object.hasOwn(example, "value")) payload = example.value
+    else if (!exampleEntry && entry.example !== undefined) payload = entry.example
+    else if (!example.externalValue && hasSchema) payload = sampleSchema(document, entry.schema, "response")
+  }
+
+  return (
+    <details className="rounded-xl border border-white/10 bg-black/15">
+      <summary className="cursor-pointer break-words px-4 py-3 text-sm text-zinc-300">
+        <code className={`mx-2 rounded-md px-2 py-1 font-semibold ${status.startsWith("2") ? "bg-emerald-400/10 text-emerald-200" : /^[45]/.test(status) ? "bg-red-400/10 text-red-200" : "bg-white/10 text-zinc-200"}`}>{status}</code>
+        {asText(details.description) || asText(details.$ref)}
+      </summary>
+      <div className="space-y-4 border-t border-white/10 p-4">
+        {mediaType && (
+          <section aria-label="Payload respons">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={selectStyle + " aria-pressed:border-cyan-200 aria-pressed:text-cyan-200"} aria-pressed={!showSchema} onClick={() => setShowSchema(false)}>Contoh payload</button>
+                {hasSchema && <button type="button" className={selectStyle + " aria-pressed:border-cyan-200 aria-pressed:text-cyan-200"} aria-pressed={showSchema} onClick={() => setShowSchema(true)}>Struktur respons</button>}
+              </div>
+              {mediaTypes.length > 1 ? (
+                <select aria-label="Tipe konten respons" className={selectStyle} value={mediaType} onChange={(event) => {
+                  setSelectedMedia(event.target.value)
+                  setSelectedExample("")
+                  setShowSchema(false)
+                }}>
+                  {mediaTypes.map((type) => <option key={type}>{type}</option>)}
+                </select>
+              ) : <code className="break-all text-xs text-cyan-200">{mediaType}</code>}
+            </div>
+            {showSchema ? <div className="mt-3"><ResponseSchema document={document} value={entry.schema} /></div> : (
+              <>
+                {examples.length > 1 && (
+                  <select aria-label="Contoh respons" className={selectStyle + " mt-3"} value={exampleEntry?.[0]} onChange={(event) => setSelectedExample(event.target.value)}>
+                    {examples.map(([name, value]) => <option key={name} value={name}>{asText(resolveReference(document, value).summary) || name}</option>)}
+                  </select>
+                )}
+                <Description value={example.description} />
+                {payload === undefined ? (
+                  <p className="mt-3 break-words text-sm text-zinc-400">{asText(example.externalValue) || "Contoh payload tidak tersedia."}</p>
+                ) : typeof payload === "string" && !/(?:\/|\+)json(?:;|$)/i.test(mediaType) ? (
+                  <pre className="mt-3 overflow-auto rounded-lg bg-black/30 p-3 text-xs leading-6 text-zinc-300">{payload}</pre>
+                ) : <DetailsBlock value={payload} />}
+              </>
+            )}
+          </section>
+        )}
+        {headers.length > 0 && (
+          <section>
+            <h4 className="mb-2 text-sm font-semibold text-white">Header respons</h4>
+            <div className={fieldsStyle}>
+              {headers.map(([name, value]) => {
+                const header = resolveReference(document, value)
+                const schema = resolveReference(document, header.schema ?? header)
+                return <FieldRow key={name} name={name} definition={header} schema={schema} required={header.required === true} document={document} example={Object.hasOwn(header, "example") ? header.example : schema.example} />
+              })}
+            </div>
+          </section>
+        )}
+        {!mediaType && !headers.length && !details.$ref && <p className="text-sm text-zinc-400">Spesifikasi tidak mencantumkan payload atau header untuk status ini.</p>}
+      </div>
+    </details>
+  )
+}
+
 function Operation({ method, path, operation, sharedParameters, document, host, token }: {
   method: string
   path: string
@@ -359,7 +505,7 @@ function Operation({ method, path, operation, sharedParameters, document, host, 
     const entry = asObject(value)
     const schema = resolveReference(document, entry.schema)
     const namedExample = resolveReference(document, Object.values(asObject(entry.examples))[0])
-    const example = [namedExample.value, entry.example, sampleRequestSchema(document, entry.schema)].find((item) => item !== undefined)
+    const example = [namedExample.value, entry.example, sampleSchema(document, entry.schema, "request")].find((item) => item !== undefined)
     const isForm = type === "multipart/form-data" || type === "application/x-www-form-urlencoded"
     const required = Array.isArray(schema.required) ? schema.required : []
     return {
@@ -403,16 +549,12 @@ function Operation({ method, path, operation, sharedParameters, document, host, 
         <OpenApiRequestRunner host={host} token={token} method={method} path={path} fields={fields} content={requestContent} />
         {responses.length > 0 && (
           <section>
-            <h3 className="font-semibold text-white">Respons</h3>
-            {responses.map(([status, response]) => {
-              const details = resolveReference(document, response)
-              return (
-                <details className="mt-2 text-sm text-zinc-300" key={status}>
-                  <summary className="cursor-pointer break-words"><code className="mr-2 text-cyan-200">{status}</code>{asText(details.description) || asText(details.$ref)}</summary>
-                  <DetailsBlock value={details} />
-                </details>
-              )
-            })}
+            <h3 className="mb-2 font-semibold text-white">Respons</h3>
+            <div className="space-y-2">
+              {responses.map(([status, response]) => (
+                <ResponseDetails key={status} status={status} response={response} document={document} produces={operation.produces ?? document.produces} />
+              ))}
+            </div>
           </section>
         )}
       </div>
