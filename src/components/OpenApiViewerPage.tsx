@@ -1,5 +1,5 @@
 import { useRef, useState } from "react"
-import { FileCode, LockKeyhole, Trash2, Upload } from "lucide-react"
+import { FileCode, LockKeyhole, Pencil, Trash2, Upload } from "lucide-react"
 
 import { OpenApiRequestRunner, type RequestContent } from "./OpenApiRequestRunner"
 
@@ -428,7 +428,7 @@ function normalizeApiHost(value: string) {
   return url.href.replace(/\/+$/, "")
 }
 
-type SavedSpec = { id: string; name: string; source: string }
+type SavedSpec = { id: string; name: string; source: string; originalName?: string }
 const specsStorageKey = "openapi-viewer:specs"
 
 function readSavedSpecs(): SavedSpec[] {
@@ -444,6 +444,7 @@ function readSavedSpecs(): SavedSpec[] {
 
 export function OpenApiViewerPage() {
   const [saved, setSaved] = useState(readSavedSpecs)
+  const [editingId, setEditingId] = useState<string>()
   const [loaded, setLoaded] = useState<{ id: string; name: string; document: ApiObject }>()
   const [error, setError] = useState("")
   const [query, setQuery] = useState("")
@@ -468,8 +469,8 @@ export function OpenApiViewerPage() {
       if (id !== uploadId.current) return
 
       let spec = input instanceof File
-        ? readSavedSpecs().find((entry) => entry.name === input.name && entry.source === source)
-        : input
+        ? readSavedSpecs().find((entry) => (entry.originalName ?? entry.name) === input.name && entry.source === source)
+        : readSavedSpecs().find((entry) => entry.id === input.id) ?? input
       if (!spec) {
         spec = { id: Array.from(crypto.getRandomValues(new Uint32Array(4)), (part) => part.toString(16).padStart(8, "0")).join(""), name: input.name, source }
         const next = [spec, ...readSavedSpecs()]
@@ -494,6 +495,28 @@ export function OpenApiViewerPage() {
     } catch (cause) {
       if (id !== uploadId.current) return
       setError(`${input.name} gagal dibuka. ${cause instanceof Error ? cause.message : "Periksa format file."}`)
+    }
+  }
+
+  function renameSpec(id: string, name: string) {
+    const trimmed = name.trim()
+    if (!trimmed) {
+      setError("Nama file tidak boleh kosong.")
+      return
+    }
+    try {
+      const current = readSavedSpecs()
+      const spec = current.find((entry) => entry.id === id)
+      if (!spec) throw new Error("File tidak ditemukan.")
+      const renamed = { ...spec, name: trimmed, originalName: spec.originalName ?? spec.name }
+      const next = current.map((entry) => entry.id === id ? renamed : entry)
+      localStorage.setItem(specsStorageKey, JSON.stringify(next))
+      setSaved(next)
+      setLoaded((entry) => entry?.id === id ? { ...entry, name: trimmed } : entry)
+      setEditingId(undefined)
+      setError("")
+    } catch {
+      setError("Nama file gagal disimpan di browser.")
     }
   }
 
@@ -594,13 +617,46 @@ export function OpenApiViewerPage() {
           <h2 className="mb-2 mt-5 border-t border-white/10 pt-4 text-sm font-semibold text-white">Spesifikasi tersimpan</h2>
           <ul className="space-y-1">
             {saved.map((spec) => (
-              <li key={spec.id} className={`flex items-center gap-1 rounded-lg ${loaded?.id === spec.id ? "bg-cyan-200/10 text-cyan-100" : "text-zinc-300"}`}>
-                <button type="button" aria-current={loaded?.id === spec.id ? "true" : undefined} title={spec.name} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-white/5" onClick={() => void openSpec(spec)}>
-                  <FileCode className="size-4 shrink-0" aria-hidden="true" /><span className="truncate">{spec.name}</span>
-                </button>
-                <button type="button" className="shrink-0 rounded-md p-2 hover:bg-red-400/10 hover:text-red-200" aria-label={`Hapus ${spec.name}`} onClick={() => removeSpec(spec.id)}>
-                  <Trash2 className="size-4" aria-hidden="true" />
-                </button>
+              <li key={spec.id} className={`rounded-lg ${loaded?.id === spec.id ? "bg-cyan-200/10 text-cyan-100" : "text-zinc-300"}`}>
+                {editingId === spec.id ? (
+                  <form className="space-y-2 p-2" onSubmit={(event) => {
+                    event.preventDefault()
+                    renameSpec(spec.id, String(new FormData(event.currentTarget).get("name") ?? ""))
+                  }} onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      event.preventDefault()
+                      setEditingId(undefined)
+                      setError("")
+                    }
+                  }}>
+                    <label className="block space-y-1 text-xs">
+                      <span>Nama file</span>
+                      <input className={selectStyle + " w-full"} name="name" type="text" defaultValue={spec.name} required autoFocus onFocus={(event) => event.currentTarget.select()} />
+                    </label>
+                    <div className="flex justify-end gap-2">
+                      <button type="button" className="rounded-md px-2 py-1 text-sm hover:bg-white/10" onClick={() => {
+                        setEditingId(undefined)
+                        setError("")
+                      }}>Batal</button>
+                      <button type="submit" className="rounded-md bg-cyan-200 px-2 py-1 text-sm font-semibold text-slate-950">Simpan</button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="flex items-center gap-1">
+                    <button type="button" aria-current={loaded?.id === spec.id ? "true" : undefined} title={spec.name} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-white/5" onClick={() => void openSpec(spec)}>
+                      <FileCode className="size-4 shrink-0" aria-hidden="true" /><span className="truncate">{spec.name}</span>
+                    </button>
+                    <button type="button" className="shrink-0 rounded-md p-2 hover:bg-white/10" aria-label={`Ubah nama ${spec.name}`} title="Ubah nama" onClick={() => {
+                      setEditingId(spec.id)
+                      setError("")
+                    }}>
+                      <Pencil className="size-4" aria-hidden="true" />
+                    </button>
+                    <button type="button" className="shrink-0 rounded-md p-2 hover:bg-red-400/10 hover:text-red-200" aria-label={`Hapus ${spec.name}`} onClick={() => removeSpec(spec.id)}>
+                      <Trash2 className="size-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
               </li>
             ))}
           </ul>
