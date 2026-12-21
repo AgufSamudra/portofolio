@@ -710,7 +710,7 @@ function Layout({ path, children }: { path: string; children: ReactNode }) {
   const [miniAppMenuOpen, setMiniAppMenuOpen] = useState(false)
 
   return (
-    <main className="min-h-screen w-full overflow-x-hidden bg-[#07090f] pt-16 text-zinc-100">
+    <main className={`min-h-screen w-full bg-[#07090f] pt-16 text-zinc-100 ${path === "/mini-app/openapi-viewer" ? "overflow-x-clip" : "overflow-x-hidden"}`}>
       <header className="fixed inset-x-0 top-0 z-50 border-b border-white/10 bg-[#07090f]/85 backdrop-blur-xl">
         <nav className="mx-auto flex w-full max-w-6xl flex-col px-5 py-3 md:h-16 md:flex-row md:items-center md:justify-between md:py-0">
           <div className="flex w-full items-center justify-between md:w-auto">

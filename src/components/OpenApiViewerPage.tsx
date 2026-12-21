@@ -466,11 +466,12 @@ function ResponseDetails({ status, response, document, produces }: {
   )
 }
 
-function Operation({ method, path, operation, sharedParameters, document, host, token }: {
+function Operation({ id, method, path, operation, sharedParameters, document, host, token }: {
   method: string
   path: string
   operation: ApiObject
   sharedParameters: unknown
+  id: string
   document: ApiObject
   host: string
   token: string
@@ -535,7 +536,7 @@ function Operation({ method, path, operation, sharedParameters, document, host, 
   const responses = Object.entries(asObject(operation.responses))
 
   return (
-    <details className={panel}>
+    <details id={id} className={`scroll-mt-24 ${panel}`}>
       <summary className="cursor-pointer px-4 py-3 text-zinc-400">
         <span className={`mx-2 inline-block min-w-16 rounded px-2 py-1 text-center text-xs font-semibold uppercase ${methodStyles[method] ?? "bg-white/10 text-zinc-200"}`}>{method}</span>
         <code className="break-all text-sm text-white">{path}</code>
@@ -582,6 +583,16 @@ function readSavedSpecs(): SavedSpec[] {
   } catch {
     return []
   }
+}
+
+function jumpToDetails(id: string) {
+  const target = window.document.getElementById(id)
+  if (!(target instanceof HTMLDetailsElement)) return
+  const group = target.parentElement?.closest("details")
+  if (group) group.open = true
+  target.open = true
+  target.querySelector("summary")?.focus({ preventScroll: true })
+  target.scrollIntoView({ block: "start" })
 }
 
 export function OpenApiViewerPage() {
@@ -727,82 +738,113 @@ export function OpenApiViewerPage() {
       groups.get(name)?.push(endpoint)
     }
   }
+  const visibleGroups = [...groups].filter(([, operations]) => operations.length).map(([tag, operations], index) => {
+    const id = `openapi-tag-${index}`
+    return { id, tag, operations: operations.map((endpoint, position) => ({ ...endpoint, id: `${id}-endpoint-${position}` })) }
+  })
   const servers = Array.isArray(document.servers) ? document.servers : []
   const schemas = Object.entries(asObject(asObject(document.components).schemas ?? document.definitions))
 
   return (
-    <section className="mx-auto w-full max-w-7xl px-5 py-16 md:py-24">
+    <section id="openapi-viewer" className="mx-auto w-full max-w-7xl px-5 py-16 md:py-24">
       <p className="mb-3 text-sm font-medium text-cyan-200">Mini App</p>
       <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">OpenAPI Viewer</h1>
       <p className="mt-3 text-zinc-400">Buka spesifikasi API untuk melihat endpoint, parameter, respons, dan skema.</p>
 
       <div className="mt-8 grid items-start gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
-        <aside className={`p-4 ${panel}`} aria-label="Spesifikasi tersimpan">
-          <label className="flex items-center gap-2 font-medium text-white" htmlFor="openapi-file">
-            <Upload className="size-4 text-cyan-200" aria-hidden="true" />
-            Buka file OpenAPI
-          </label>
-          <input
-            className="mt-3 block w-full text-sm text-zinc-300 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-cyan-200 file:px-3 file:py-2 file:font-semibold file:text-slate-950"
-            type="file"
-            id="openapi-file"
-            accept=".yaml,.yml,.json"
-            aria-describedby="openapi-file-help"
-            onChange={(event) => {
-              const file = event.currentTarget.files?.[0]
-              if (file) void openSpec(file)
-              event.currentTarget.value = ""
-            }}
-          />
-          <p className="mt-2 text-xs text-zinc-400" id="openapi-file-help">YAML atau JSON · disimpan di browser ini</p>
-          {error && <p className="mt-3 whitespace-pre-wrap break-words text-sm text-red-300" role="alert">{error}</p>}
-          <h2 className="mb-2 mt-5 border-t border-white/10 pt-4 text-sm font-semibold text-white">Spesifikasi tersimpan</h2>
-          <ul className="space-y-1">
-            {saved.map((spec) => (
-              <li key={spec.id} className={`rounded-lg ${loaded?.id === spec.id ? "bg-cyan-200/10 text-cyan-100" : "text-zinc-300"}`}>
-                {editingId === spec.id ? (
-                  <form className="space-y-2 p-2" onSubmit={(event) => {
-                    event.preventDefault()
-                    renameSpec(spec.id, String(new FormData(event.currentTarget).get("name") ?? ""))
-                  }} onKeyDown={(event) => {
-                    if (event.key === "Escape") {
+        <aside className="min-w-0 space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto" aria-label="Sidebar OpenAPI">
+          <section className={`p-4 ${panel}`} aria-label="Spesifikasi tersimpan">
+            <label className="flex items-center gap-2 font-medium text-white" htmlFor="openapi-file">
+              <Upload className="size-4 text-cyan-200" aria-hidden="true" />
+              Buka file OpenAPI
+            </label>
+            <input
+              className="mt-3 block w-full text-sm text-zinc-300 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-cyan-200 file:px-3 file:py-2 file:font-semibold file:text-slate-950"
+              type="file"
+              id="openapi-file"
+              accept=".yaml,.yml,.json"
+              aria-describedby="openapi-file-help"
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0]
+                if (file) void openSpec(file)
+                event.currentTarget.value = ""
+              }}
+            />
+            <p className="mt-2 text-xs text-zinc-400" id="openapi-file-help">YAML atau JSON · disimpan di browser ini</p>
+            {error && <p className="mt-3 whitespace-pre-wrap break-words text-sm text-red-300" role="alert">{error}</p>}
+            <h2 className="mb-2 mt-5 border-t border-white/10 pt-4 text-sm font-semibold text-white">Spesifikasi tersimpan</h2>
+            <ul className="max-h-48 space-y-1 overflow-y-auto">
+              {saved.map((spec) => (
+                <li key={spec.id} className={`rounded-lg ${loaded?.id === spec.id ? "bg-cyan-200/10 text-cyan-100" : "text-zinc-300"}`}>
+                  {editingId === spec.id ? (
+                    <form className="space-y-2 p-2" onSubmit={(event) => {
                       event.preventDefault()
-                      setEditingId(undefined)
-                      setError("")
-                    }
-                  }}>
-                    <label className="block space-y-1 text-xs">
-                      <span>Nama file</span>
-                      <input className={selectStyle + " w-full"} name="name" type="text" defaultValue={spec.name} required autoFocus onFocus={(event) => event.currentTarget.select()} />
-                    </label>
-                    <div className="flex justify-end gap-2">
-                      <button type="button" className="rounded-md px-2 py-1 text-sm hover:bg-white/10" onClick={() => {
+                      renameSpec(spec.id, String(new FormData(event.currentTarget).get("name") ?? ""))
+                    }} onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        event.preventDefault()
                         setEditingId(undefined)
                         setError("")
-                      }}>Batal</button>
-                      <button type="submit" className="rounded-md bg-cyan-200 px-2 py-1 text-sm font-semibold text-slate-950">Simpan</button>
-                    </div>
-                  </form>
-                ) : (
-                  <div className="flex items-center gap-1">
-                    <button type="button" aria-current={loaded?.id === spec.id ? "true" : undefined} title={spec.name} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-white/5" onClick={() => void openSpec(spec)}>
-                      <FileCode className="size-4 shrink-0" aria-hidden="true" /><span className="truncate">{spec.name}</span>
-                    </button>
-                    <button type="button" className="shrink-0 rounded-md p-2 hover:bg-white/10" aria-label={`Ubah nama ${spec.name}`} title="Ubah nama" onClick={() => {
-                      setEditingId(spec.id)
-                      setError("")
+                      }
                     }}>
-                      <Pencil className="size-4" aria-hidden="true" />
-                    </button>
-                    <button type="button" className="shrink-0 rounded-md p-2 hover:bg-red-400/10 hover:text-red-200" aria-label={`Hapus ${spec.name}`} onClick={() => removeSpec(spec.id)}>
-                      <Trash2 className="size-4" aria-hidden="true" />
-                    </button>
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-          {saved.length === 0 && <p className="text-sm text-zinc-400">Belum ada file tersimpan.</p>}
+                      <label className="block space-y-1 text-xs">
+                        <span>Nama file</span>
+                        <input className={selectStyle + " w-full"} name="name" type="text" defaultValue={spec.name} required autoFocus onFocus={(event) => event.currentTarget.select()} />
+                      </label>
+                      <div className="flex justify-end gap-2">
+                        <button type="button" className="rounded-md px-2 py-1 text-sm hover:bg-white/10" onClick={() => {
+                          setEditingId(undefined)
+                          setError("")
+                        }}>Batal</button>
+                        <button type="submit" className="rounded-md bg-cyan-200 px-2 py-1 text-sm font-semibold text-slate-950">Simpan</button>
+                      </div>
+                    </form>
+                  ) : (
+                    <div className="flex items-center gap-1">
+                      <button type="button" aria-current={loaded?.id === spec.id ? "true" : undefined} title={spec.name} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-white/5" onClick={() => void openSpec(spec)}>
+                        <FileCode className="size-4 shrink-0" aria-hidden="true" /><span className="truncate">{spec.name}</span>
+                      </button>
+                      <button type="button" className="shrink-0 rounded-md p-2 hover:bg-white/10" aria-label={`Ubah nama ${spec.name}`} title="Ubah nama" onClick={() => {
+                        setEditingId(spec.id)
+                        setError("")
+                      }}>
+                        <Pencil className="size-4" aria-hidden="true" />
+                      </button>
+                      <button type="button" className="shrink-0 rounded-md p-2 hover:bg-red-400/10 hover:text-red-200" aria-label={`Hapus ${spec.name}`} onClick={() => removeSpec(spec.id)}>
+                        <Trash2 className="size-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {saved.length === 0 && <p className="text-sm text-zinc-400">Belum ada file tersimpan.</p>}
+          </section>
+          {loaded && endpoints.length > 0 && (
+            <nav key={loaded.id} className={`p-4 ${panel}`} aria-labelledby="openapi-navigation">
+              <h2 id="openapi-navigation" className="mb-2 text-sm font-semibold text-white">Tag dan endpoint</h2>
+              <div className="space-y-1 max-lg:max-h-64 max-lg:overflow-y-auto">
+                {visibleGroups.map(({ tag, operations }) => (
+                  <details key={tag} className="rounded-lg border border-white/10">
+                    <summary className="cursor-pointer break-words px-2 py-2 text-sm font-medium text-zinc-200">
+                      {tag} <span className="ml-1 text-xs text-zinc-400">({operations.length})</span>
+                    </summary>
+                    <ul className="space-y-1 px-1 pb-1">
+                      {operations.map((endpoint) => (
+                        <li key={`${endpoint.method} ${endpoint.path}`}>
+                          <button type="button" className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-white/10 focus-visible:bg-white/10" onClick={() => jumpToDetails(endpoint.id)}>
+                            <span className={`mt-0.5 shrink-0 rounded px-1 py-0.5 text-[10px] font-semibold uppercase ${methodStyles[endpoint.method] ?? "bg-white/10 text-zinc-200"}`}>{endpoint.method}</span>
+                            <code className="min-w-0 break-all text-xs leading-5 text-zinc-200">{endpoint.path}</code>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                ))}
+                {visibleGroups.length === 0 && <p className="text-xs text-zinc-400">Tidak ada endpoint yang cocok.</p>}
+              </div>
+            </nav>
+          )}
         </aside>
 
         {loaded ? (
@@ -854,8 +896,8 @@ export function OpenApiViewerPage() {
                 )}
               </div>
               <div className="space-y-2">
-                {[...groups].filter(([, operations]) => operations.length).map(([tag, operations]) => (
-                  <details key={tag} open className="group border-b border-white/10 pb-3">
+                {visibleGroups.map(({ id, tag, operations }) => (
+                  <details key={tag} id={id} open className="group scroll-mt-24 border-b border-white/10 pb-3">
                     <summary className="cursor-pointer break-words py-2 text-base font-semibold text-white">
                       {tag} <span className="ml-1 text-sm font-normal text-zinc-400">({operations.length})</span>
                     </summary>
