@@ -1,5 +1,7 @@
 import { useRef, useState } from "react"
-import { FileCode, Upload } from "lucide-react"
+import { FileCode, LockKeyhole, Trash2, Upload } from "lucide-react"
+
+import { OpenApiRequestRunner, type RequestContent } from "./OpenApiRequestRunner"
 
 type ApiObject = Record<string, unknown>
 
@@ -113,6 +115,123 @@ function sampleRequestSchema(document: ApiObject, value: unknown, ancestors: Api
   return samples.find((sample) => sample !== undefined)
 }
 
+const fieldConstraints = [
+  ["default", "Default"],
+  ["minimum", "Min"],
+  ["maximum", "Maks"],
+  ["exclusiveMinimum", "Batas bawah eksklusif"],
+  ["exclusiveMaximum", "Batas atas eksklusif"],
+  ["minLength", "Panjang min"],
+  ["maxLength", "Panjang maks"],
+  ["minItems", "Item min"],
+  ["maxItems", "Item maks"],
+  ["multipleOf", "Kelipatan"],
+  ["pattern", "Pola"],
+  ["enum", "Pilihan"],
+  ["const", "Nilai tetap"],
+] as const
+
+function formatFieldValue(value: unknown) {
+  return typeof value === "string" && value ? value : formatDetails(value)
+}
+
+function FieldRow({ name, definition, schema, required, example, document }: {
+  name: string
+  definition: ApiObject
+  schema: ApiObject
+  required: boolean
+  example?: unknown
+  document: ApiObject
+}) {
+  const type = Array.isArray(schema.type) ? schema.type.map(asText).join(" | ") : asText(schema.type)
+  const item = resolveReference(document, schema.items)
+  const format = asText(schema.format)
+  const isFile = type === "file" || format === "binary" || (type === "array" && (item.type === "file" || item.format === "binary"))
+  const typeLabel = isFile ? (type === "array" ? "file[]" : "file") : type === "array" && item.type ? `${asText(item.type)}[]` : type
+  const description = asText(definition.description) || asText(schema.description)
+
+  return (
+    <div className="grid min-w-0 gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:gap-5">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <code className="break-all text-sm font-semibold text-white">{name}</code>
+          {required && <span className="rounded bg-amber-400/10 px-1.5 py-0.5 text-xs text-amber-200">Wajib</span>}
+          {definition.deprecated === true && <span className="text-xs text-amber-200">Deprecated</span>}
+        </div>
+        {(typeLabel || format) && <p className="mt-1 break-words font-mono text-xs text-cyan-200">{typeLabel}{format && !isFile && ` (${format})`}</p>}
+      </div>
+      <div className="min-w-0 space-y-2">
+        {description && <p className="whitespace-pre-wrap break-words text-sm leading-6 text-zinc-300">{description}</p>}
+        {definition.$ref ? <code className="break-all text-xs text-zinc-400">{asText(definition.$ref)}</code> : null}
+        <dl className="flex flex-wrap gap-2 empty:hidden">
+          {fieldConstraints.filter(([key]) => Object.hasOwn(schema, key)).map(([key, label]) => (
+            <div key={key} className="flex max-w-full flex-wrap items-baseline gap-x-2 rounded-md bg-white/5 px-2 py-1 text-xs">
+              <dt className="text-zinc-400">{label}</dt>
+              <dd className="whitespace-pre-wrap break-all font-mono text-zinc-200">{formatFieldValue(schema[key])}</dd>
+            </div>
+          ))}
+        </dl>
+        {example !== undefined && !isFile && (
+          <div className="rounded-lg border border-white/10 bg-black/25 px-3 py-2">
+            <p className="text-xs text-zinc-400">Contoh nilai</p>
+            <code className="mt-1 block whitespace-pre-wrap break-all text-sm text-zinc-100">{formatFieldValue(example)}</code>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+const fieldsStyle = "divide-y divide-white/10 rounded-xl border border-white/10 bg-black/15"
+
+function ParameterGroups({ parameters, document }: { parameters: ApiObject[]; document: ApiObject }) {
+  const groups = new Map<string, ApiObject[]>()
+  for (const parameter of parameters) {
+    const location = asText(parameter.in)
+    const group = groups.get(location) ?? []
+    group.push(parameter)
+    groups.set(location, group)
+  }
+
+  const labels: Record<string, string> = { query: "Query parameter", path: "Path parameter", header: "Header", cookie: "Cookie", formData: "Field formulir" }
+
+  return (
+    <section className="space-y-4">
+      {[...groups].map(([location, entries]) => (
+        <div key={location}>
+          <h3 className="mb-2 font-semibold text-white">{Object.hasOwn(labels, location) ? labels[location] : "Parameter"}</h3>
+          <div className={fieldsStyle}>
+            {entries.map((parameter) => {
+              const content = asObject(Object.values(asObject(parameter.content))[0])
+              const schema = resolveReference(document, parameter.schema ?? content.schema ?? parameter)
+              const namedExample = Object.values(asObject(parameter.examples ?? content.examples))[0]
+              const exampleEntry = resolveReference(document, namedExample)
+              const example = [
+                parameter.example,
+                content.example,
+                exampleEntry.value,
+                schema.example,
+                Array.isArray(schema.examples) ? schema.examples[0] : undefined,
+              ].find((value) => value !== undefined)
+              return (
+                <FieldRow
+                  key={asText(parameter.name) || asText(parameter.$ref)}
+                  name={asText(parameter.name) || "Referensi parameter"}
+                  definition={parameter}
+                  schema={schema}
+                  required={parameter.required === true || location === "path"}
+                  example={example}
+                  document={document}
+                />
+              )
+            })}
+          </div>
+        </div>
+      ))}
+    </section>
+  )
+}
+
 const selectStyle = "max-w-full rounded-lg border border-white/15 bg-[#0d111a] px-3 py-2 text-sm text-white"
 
 function RequestBody({ body, document }: { body: ApiObject; document: ApiObject }) {
@@ -127,6 +246,13 @@ function RequestBody({ body, document }: { body: ApiObject; document: ApiObject 
   const selectedExample = examples.find(([name]) => name === exampleName) ?? examples[0]
   const example = resolveReference(document, selectedExample?.[1])
   const hasSchema = entry.schema !== undefined
+  const bodySchema = resolveReference(document, entry.schema)
+  const isForm = mediaType?.startsWith("multipart/") || mediaType === "application/x-www-form-urlencoded"
+  const formFields = isForm ? Object.entries(asObject(bodySchema.properties)).flatMap(([name, value]) => {
+    const schema = resolveReference(document, value)
+    return schema.readOnly === true ? [] : [{ name, schema }]
+  }) : []
+  const requiredFields = Array.isArray(bodySchema.required) ? bodySchema.required : []
 
   let payload: unknown
   if (!showSchema) {
@@ -156,7 +282,7 @@ function RequestBody({ body, document }: { body: ApiObject; document: ApiObject 
       {mediaType ? (
         <>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button type="button" aria-pressed={!showSchema} className={selectStyle + " aria-pressed:border-cyan-200 aria-pressed:text-cyan-200"} onClick={() => setShowSchema(false)}>Contoh nilai</button>
+            <button type="button" aria-pressed={!showSchema} className={selectStyle + " aria-pressed:border-cyan-200 aria-pressed:text-cyan-200"} onClick={() => setShowSchema(false)}>{formFields.length ? "Field formulir" : "Contoh nilai"}</button>
             {hasSchema && <button type="button" aria-pressed={showSchema} className={selectStyle + " aria-pressed:border-cyan-200 aria-pressed:text-cyan-200"} onClick={() => setShowSchema(true)}>Skema</button>}
             {!showSchema && examples.length > 1 && (
               <select aria-label="Contoh request body" className={selectStyle} value={selectedExample?.[0]} onChange={(event) => setExampleName(event.target.value)}>
@@ -167,7 +293,21 @@ function RequestBody({ body, document }: { body: ApiObject; document: ApiObject 
           {showSchema ? <DetailsBlock value={entry.schema === false || entry.schema === true ? entry.schema : resolveReference(document, entry.schema)} /> : (
             <>
               <Description value={example.description} />
-              {payload === undefined ? (
+              {formFields.length > 0 ? (
+                <div className={`mt-3 ${fieldsStyle}`}>
+                  {formFields.map(({ name, schema }) => (
+                    <FieldRow
+                      key={name}
+                      name={name}
+                      definition={schema}
+                      schema={schema}
+                      required={requiredFields.includes(name)}
+                      example={Object.hasOwn(asObject(payload), name) ? asObject(payload)[name] : undefined}
+                      document={document}
+                    />
+                  ))}
+                </div>
+              ) : payload === undefined ? (
                 <p className="mt-3 break-words text-sm text-zinc-400">{asText(example.externalValue) || "Contoh payload tidak tersedia."}</p>
               ) : typeof payload === "string" && !/(?:\/|\+)json(?:;|$)/i.test(mediaType) ? (
                 <pre className="mt-2 overflow-auto rounded-lg bg-black/30 p-3 text-xs leading-6 text-zinc-300">{payload}</pre>
@@ -180,12 +320,14 @@ function RequestBody({ body, document }: { body: ApiObject; document: ApiObject 
   )
 }
 
-function Operation({ method, path, operation, sharedParameters, document }: {
+function Operation({ method, path, operation, sharedParameters, document, host, token }: {
   method: string
   path: string
   operation: ApiObject
   sharedParameters: unknown
   document: ApiObject
+  host: string
+  token: string
 }) {
   const parameters = new Map<string, ApiObject>()
   for (const entries of [sharedParameters, operation.parameters]) {
@@ -204,7 +346,46 @@ function Operation({ method, path, operation, sharedParameters, document }: {
     description: bodyParameter.description,
     content: Object.fromEntries(mediaTypes.map((type) => [type, { schema: bodyParameter.schema }])),
   } : resolveReference(document, operation.requestBody)
-  const shownParameters = [...parameters].filter(([, parameter]) => parameter !== bodyParameter)
+  const shownParameters = [...parameters.values()].filter((parameter) => parameter !== bodyParameter)
+  const fields = shownParameters.flatMap((parameter) => {
+    const name = asText(parameter.name)
+    const location = asText(parameter.in)
+    if (!name || !["path", "query", "header"].includes(location)) return []
+    const schema = resolveReference(document, parameter.schema ?? parameter)
+    const initial = Object.hasOwn(schema, "default") ? formatFieldValue(schema.default) : ""
+    return [{ name, location, required: parameter.required === true || location === "path", initial: initial ?? "" }]
+  })
+  const requestContent: RequestContent[] = ["get", "head"].includes(method) ? [] : Object.entries(asObject(requestBody.content)).map(([type, value]) => {
+    const entry = asObject(value)
+    const schema = resolveReference(document, entry.schema)
+    const namedExample = resolveReference(document, Object.values(asObject(entry.examples))[0])
+    const example = [namedExample.value, entry.example, sampleRequestSchema(document, entry.schema)].find((item) => item !== undefined)
+    const isForm = type === "multipart/form-data" || type === "application/x-www-form-urlencoded"
+    const required = Array.isArray(schema.required) ? schema.required : []
+    return {
+      type,
+      required: requestBody.required === true,
+      example: (/(?:\/|\+)json(?:;|$)/i.test(type) ? formatDetails(example) : formatFieldValue(example)) ?? "",
+      fields: isForm ? Object.entries(asObject(schema.properties)).flatMap(([name, field]) => {
+        const property = resolveReference(document, field)
+        if (property.readOnly === true) return []
+        const exampleObject = asObject(example)
+        const initial = Object.hasOwn(exampleObject, name) ? formatFieldValue(exampleObject[name]) : ""
+        return [{ name, location: "body", required: required.includes(name), initial: initial ?? "", file: type === "multipart/form-data" && property.format === "binary" }]
+      }) : undefined,
+    }
+  })
+  if (document.swagger === "2.0" && requestContent.length === 0 && !["get", "head"].includes(method)) {
+    const formFields = shownParameters.filter((parameter) => parameter.in === "formData")
+    if (formFields.length) {
+      const type = mediaTypes.includes("multipart/form-data") || formFields.some((parameter) => parameter.type === "file")
+        ? "multipart/form-data" : "application/x-www-form-urlencoded"
+      requestContent.push({ type, example: "", fields: formFields.map((parameter) => ({
+        name: asText(parameter.name), location: "body", required: parameter.required === true,
+        initial: formatFieldValue(parameter.default) ?? "", file: parameter.type === "file",
+      })) })
+    }
+  }
   const responses = Object.entries(asObject(operation.responses))
 
   return (
@@ -217,23 +398,9 @@ function Operation({ method, path, operation, sharedParameters, document }: {
       </summary>
       <div className="space-y-5 border-t border-white/10 p-4">
         <Description value={operation.description} />
-        {shownParameters.length > 0 && (
-          <section>
-            <h3 className="font-semibold text-white">Parameter</h3>
-            {shownParameters.map(([key, parameter]) => (
-              <details className="mt-2 text-sm text-zinc-300" key={key}>
-                <summary className="cursor-pointer break-words">
-                  <code>{asText(parameter.name) || asText(parameter.$ref)}</code>
-                  {parameter.in ? <span className="ml-2 text-zinc-400">{asText(parameter.in)}</span> : null}
-                  {parameter.required === true && <span className="ml-2 text-amber-200">Wajib</span>}
-                </summary>
-                <Description value={parameter.description} />
-                <DetailsBlock value={parameter} />
-              </details>
-            ))}
-          </section>
-        )}
+        {shownParameters.length > 0 && <ParameterGroups parameters={shownParameters} document={document} />}
         {Object.keys(requestBody).length > 0 && <RequestBody body={requestBody} document={document} />}
+        <OpenApiRequestRunner host={host} token={token} method={method} path={path} fields={fields} content={requestContent} />
         {responses.length > 0 && (
           <section>
             <h3 className="font-semibold text-white">Respons</h3>
@@ -253,29 +420,113 @@ function Operation({ method, path, operation, sharedParameters, document }: {
   )
 }
 
+function normalizeApiHost(value: string) {
+  const url = new URL(value.trim())
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+    throw new Error("Masukkan URL HTTP atau HTTPS tanpa kredensial, query, atau fragmen.")
+  }
+  return url.href.replace(/\/+$/, "")
+}
+
+type SavedSpec = { id: string; name: string; source: string }
+const specsStorageKey = "openapi-viewer:specs"
+
+function readSavedSpecs(): SavedSpec[] {
+  try {
+    const items: unknown = JSON.parse(localStorage.getItem(specsStorageKey) ?? "[]")
+    return Array.isArray(items) ? items.filter((item): item is SavedSpec =>
+      typeof item?.id === "string" && typeof item?.name === "string" && typeof item?.source === "string",
+    ) : []
+  } catch {
+    return []
+  }
+}
+
 export function OpenApiViewerPage() {
-  const [loaded, setLoaded] = useState<{ id: number; name: string; document: ApiObject }>()
+  const [saved, setSaved] = useState(readSavedSpecs)
+  const [loaded, setLoaded] = useState<{ id: string; name: string; document: ApiObject }>()
   const [error, setError] = useState("")
   const [query, setQuery] = useState("")
+  const [host, setHost] = useState("")
+  const [lockedHost, setLockedHost] = useState("")
+  const [hostError, setHostError] = useState("")
+  const [token, setToken] = useState("")
   const uploadId = useRef(0)
 
-  async function openFile(file: File) {
+  async function openSpec(input: File | SavedSpec) {
     const id = ++uploadId.current
     setError("")
     try {
       const { parse } = await import("yaml")
-      const document = asObject(parse(await file.text()))
+      const source = input instanceof File ? await input.text() : input.source
+      const document = asObject(parse(source))
       const version = asText(document.openapi)
       const info = asObject(document.info)
       if ((!/^3\.\d+\.\d+(?:[-+].+)?$/.test(version) && document.swagger !== "2.0") || !asText(info.title) || !asText(info.version)) {
         throw new Error("File harus berisi spesifikasi OpenAPI 3.x atau Swagger 2.0 dengan judul dan versi API.")
       }
       if (id !== uploadId.current) return
-      setLoaded({ id, name: file.name, document })
+
+      let spec = input instanceof File
+        ? readSavedSpecs().find((entry) => entry.name === input.name && entry.source === source)
+        : input
+      if (!spec) {
+        spec = { id: Array.from(crypto.getRandomValues(new Uint32Array(4)), (part) => part.toString(16).padStart(8, "0")).join(""), name: input.name, source }
+        const next = [spec, ...readSavedSpecs()]
+        try {
+          localStorage.setItem(specsStorageKey, JSON.stringify(next))
+          setSaved(next)
+        } catch {
+          setError(`${input.name} dibuka, tetapi penyimpanan lokal penuh atau tidak tersedia.`)
+        }
+      }
+      if (loaded?.id === spec.id) return
+      setLoaded({ id: spec.id, name: spec.name, document })
       setQuery("")
+      setLockedHost("")
+      setHostError("")
+      setToken("")
+      const server = Array.isArray(document.servers) ? asText(asObject(document.servers[0]).url) : ""
+      const scheme = Array.isArray(document.schemes) ? asText(document.schemes[0]) : ""
+      const swaggerHost = asText(document.host)
+      const candidate = server || (swaggerHost ? `${scheme || "https"}://${swaggerHost}${asText(document.basePath)}` : "")
+      setHost(/^https?:\/\//i.test(candidate) && !candidate.includes("{") ? candidate : "")
     } catch (cause) {
       if (id !== uploadId.current) return
-      setError(`${file.name} gagal dibuka. ${cause instanceof Error ? cause.message : "Periksa format file."}`)
+      setError(`${input.name} gagal dibuka. ${cause instanceof Error ? cause.message : "Periksa format file."}`)
+    }
+  }
+
+  function removeSpec(id: string) {
+    ++uploadId.current
+    try {
+      const next = readSavedSpecs().filter((entry) => entry.id !== id)
+      localStorage.setItem(specsStorageKey, JSON.stringify(next))
+      setSaved(next)
+      if (loaded?.id === id) {
+        setLoaded(undefined)
+        setToken("")
+        setLockedHost("")
+      }
+      setError("")
+    } catch {
+      setError("File gagal dihapus dari penyimpanan lokal.")
+    }
+  }
+
+  function toggleHostLock() {
+    if (lockedHost) {
+      setLockedHost("")
+      setToken("")
+      return
+    }
+    try {
+      const normalized = normalizeApiHost(host)
+      setHost(normalized)
+      setLockedHost(normalized)
+      setHostError("")
+    } catch {
+      setHostError("Masukkan URL host HTTP atau HTTPS yang valid, misalnya https://api.example.com.")
     }
   }
 
@@ -315,93 +566,129 @@ export function OpenApiViewerPage() {
   const schemas = Object.entries(asObject(asObject(document.components).schemas ?? document.definitions))
 
   return (
-    <section className="mx-auto w-full max-w-5xl px-5 py-16 md:py-24">
+    <section className="mx-auto w-full max-w-7xl px-5 py-16 md:py-24">
       <p className="mb-3 text-sm font-medium text-cyan-200">Mini App</p>
       <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">OpenAPI Viewer</h1>
       <p className="mt-3 text-zinc-400">Buka spesifikasi API untuk melihat endpoint, parameter, respons, dan skema.</p>
 
-      <div className={`mt-8 p-5 ${panel}`}>
-        <label className="flex items-center gap-2 font-medium text-white" htmlFor="openapi-file">
-          <Upload className="size-4 text-cyan-200" aria-hidden="true" />
-          Buka file OpenAPI
-        </label>
-        <input
-          className="mt-3 block w-full text-sm text-zinc-300 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-cyan-200 file:px-3 file:py-2 file:font-semibold file:text-slate-950"
-          type="file"
-          id="openapi-file"
-          accept=".yaml,.yml,.json"
-          aria-describedby="openapi-file-help"
-          onChange={(event) => {
-            const file = event.currentTarget.files?.[0]
-            if (file) void openFile(file)
-            event.currentTarget.value = ""
-          }}
-        />
-        <p className="mt-2 text-sm text-zinc-400" id="openapi-file-help">Format YAML, YML, atau JSON. File diproses di browser.</p>
-        {error && <p className="mt-3 whitespace-pre-wrap break-words text-sm text-red-300" role="alert">{error}</p>}
-      </div>
+      <div className="mt-8 grid items-start gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
+        <aside className={`p-4 ${panel}`} aria-label="Spesifikasi tersimpan">
+          <label className="flex items-center gap-2 font-medium text-white" htmlFor="openapi-file">
+            <Upload className="size-4 text-cyan-200" aria-hidden="true" />
+            Buka file OpenAPI
+          </label>
+          <input
+            className="mt-3 block w-full text-sm text-zinc-300 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-cyan-200 file:px-3 file:py-2 file:font-semibold file:text-slate-950"
+            type="file"
+            id="openapi-file"
+            accept=".yaml,.yml,.json"
+            aria-describedby="openapi-file-help"
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0]
+              if (file) void openSpec(file)
+              event.currentTarget.value = ""
+            }}
+          />
+          <p className="mt-2 text-xs text-zinc-400" id="openapi-file-help">YAML atau JSON · disimpan di browser ini</p>
+          {error && <p className="mt-3 whitespace-pre-wrap break-words text-sm text-red-300" role="alert">{error}</p>}
+          <h2 className="mb-2 mt-5 border-t border-white/10 pt-4 text-sm font-semibold text-white">Spesifikasi tersimpan</h2>
+          <ul className="space-y-1">
+            {saved.map((spec) => (
+              <li key={spec.id} className={`flex items-center gap-1 rounded-lg ${loaded?.id === spec.id ? "bg-cyan-200/10 text-cyan-100" : "text-zinc-300"}`}>
+                <button type="button" aria-current={loaded?.id === spec.id ? "true" : undefined} title={spec.name} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-white/5" onClick={() => void openSpec(spec)}>
+                  <FileCode className="size-4 shrink-0" aria-hidden="true" /><span className="truncate">{spec.name}</span>
+                </button>
+                <button type="button" className="shrink-0 rounded-md p-2 hover:bg-red-400/10 hover:text-red-200" aria-label={`Hapus ${spec.name}`} onClick={() => removeSpec(spec.id)}>
+                  <Trash2 className="size-4" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+          {saved.length === 0 && <p className="text-sm text-zinc-400">Belum ada file tersimpan.</p>}
+        </aside>
 
-      {loaded && (
-        <div className="mt-8 space-y-8" key={loaded.id}>
-          <div className={`p-5 ${panel}`}>
-            <p className="flex items-center gap-2 break-all text-sm text-zinc-400"><FileCode className="size-4 shrink-0" aria-hidden="true" />{loaded.name}</p>
-            <h2 className="mt-3 break-words text-2xl font-semibold text-white">{asText(info.title)}</h2>
-            <p className="mt-2 text-sm text-cyan-200">Versi API {asText(info.version)} · {document.openapi ? `OpenAPI ${asText(document.openapi)}` : "Swagger 2.0"}</p>
-            <Description value={info.description} />
-            {servers.length > 0 && (
-              <ul className="mt-4 space-y-1 text-sm text-zinc-300" aria-label="Server">
-                {servers.map((server, index) => (
-                  <li key={index} className="break-all"><code>{asText(asObject(server).url)}</code></li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          <section>
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-xl font-semibold text-white">Endpoint <span className="ml-1 text-sm text-zinc-400">({matchCount})</span></h2>
-              {endpoints.length > 0 && (
-                <input
-                  type="search"
-                  aria-label="Cari endpoint"
-                  placeholder="Cari endpoint atau tag"
-                  className="w-full rounded-lg border border-white/15 bg-[#0d111a] px-3 py-2 text-sm text-white sm:w-72"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
+        {loaded ? (
+          <div className="min-w-0 space-y-8" key={loaded.id}>
+            <div className={`p-5 ${panel}`}>
+              <p className="flex items-center gap-2 break-all text-sm text-zinc-400"><FileCode className="size-4 shrink-0" aria-hidden="true" />{loaded.name}</p>
+              <h2 className="mt-3 break-words text-2xl font-semibold text-white">{asText(info.title)}</h2>
+              <p className="mt-2 text-sm text-cyan-200">Versi API {asText(info.version)} · {document.openapi ? `OpenAPI ${asText(document.openapi)}` : "Swagger 2.0"}</p>
+              <Description value={info.description} />
+              {servers.length > 0 && (
+                <ul className="mt-4 space-y-1 text-sm text-zinc-300" aria-label="Server">
+                  {servers.map((server, index) => (
+                    <li key={index} className="break-all"><code>{asText(asObject(server).url)}</code></li>
+                  ))}
+                </ul>
               )}
             </div>
-            <div className="space-y-2">
-              {[...groups].filter(([, operations]) => operations.length).map(([tag, operations]) => (
-                <details key={tag} open className="group border-b border-white/10 pb-3">
-                  <summary className="cursor-pointer break-words py-2 text-base font-semibold text-white">
-                    {tag} <span className="ml-1 text-sm font-normal text-zinc-400">({operations.length})</span>
-                  </summary>
-                  <Description value={tags.get(tag)} />
-                  <div className="mt-3 space-y-2">
-                    {operations.map((endpoint) => <Operation key={`${endpoint.method} ${endpoint.path}`} {...endpoint} document={document} />)}
-                  </div>
-                </details>
-              ))}
-              {matchCount === 0 && <p className="text-sm text-zinc-400">{endpoints.length ? "Tidak ada endpoint yang cocok." : "Spesifikasi ini belum memiliki endpoint."}</p>}
-            </div>
-          </section>
 
-          {schemas.length > 0 && (
+            <section className={`p-5 ${panel}`} aria-labelledby="openapi-connection-heading">
+              <h2 className="mb-4 flex items-center gap-2 font-semibold text-white" id="openapi-connection-heading">
+                <LockKeyhole className="size-4 text-cyan-200" aria-hidden="true" /> Koneksi API
+              </h2>
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="min-w-48 flex-1 space-y-1 text-sm text-zinc-300">
+                  <span>Host API</span>
+                  <input type="url" className={selectStyle + " w-full read-only:opacity-70"} placeholder="https://api.example.com" value={host} readOnly={Boolean(lockedHost)} onChange={(event) => setHost(event.target.value)} />
+                </label>
+                <button type="button" className={selectStyle} onClick={toggleHostLock}>{lockedHost ? "Buka kunci" : "Kunci host"}</button>
+              </div>
+              {hostError && <p className="mt-2 text-sm text-red-300" role="alert">{hostError}</p>}
+              <label className="mt-4 block space-y-1 text-sm text-zinc-300">
+                <span>Authorization · Bearer token</span>
+                <input type="password" autoComplete="off" className={selectStyle + " w-full disabled:opacity-60"} placeholder="JWT (opsional)" value={token} disabled={!lockedHost} onChange={(event) => setToken(event.target.value)} />
+              </label>
+            </section>
+
             <section>
-              <h2 className="mb-4 text-xl font-semibold text-white">Skema</h2>
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-xl font-semibold text-white">Endpoint <span className="ml-1 text-sm text-zinc-400">({matchCount})</span></h2>
+                {endpoints.length > 0 && (
+                  <input
+                    type="search"
+                    aria-label="Cari endpoint"
+                    placeholder="Cari endpoint atau tag"
+                    className="w-full rounded-lg border border-white/15 bg-[#0d111a] px-3 py-2 text-sm text-white sm:w-72"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                  />
+                )}
+              </div>
               <div className="space-y-2">
-                {schemas.map(([name, schema]) => (
-                  <details key={name} className={`p-4 ${panel}`}>
-                    <summary className="cursor-pointer break-words font-mono text-sm text-white">{name}</summary>
-                    <DetailsBlock value={schema} />
+                {[...groups].filter(([, operations]) => operations.length).map(([tag, operations]) => (
+                  <details key={tag} open className="group border-b border-white/10 pb-3">
+                    <summary className="cursor-pointer break-words py-2 text-base font-semibold text-white">
+                      {tag} <span className="ml-1 text-sm font-normal text-zinc-400">({operations.length})</span>
+                    </summary>
+                    <Description value={tags.get(tag)} />
+                    <div className="mt-3 space-y-2">
+                      {operations.map((endpoint) => <Operation key={`${endpoint.method} ${endpoint.path}`} {...endpoint} document={document} host={lockedHost} token={token} />)}
+                    </div>
                   </details>
                 ))}
+                {matchCount === 0 && <p className="text-sm text-zinc-400">{endpoints.length ? "Tidak ada endpoint yang cocok." : "Spesifikasi ini belum memiliki endpoint."}</p>}
               </div>
             </section>
-          )}
-        </div>
-      )}
+
+            {schemas.length > 0 && (
+              <section>
+                <h2 className="mb-4 text-xl font-semibold text-white">Skema</h2>
+                <div className="space-y-2">
+                  {schemas.map(([name, schema]) => (
+                    <details key={name} className={`p-4 ${panel}`}>
+                      <summary className="cursor-pointer break-words font-mono text-sm text-white">{name}</summary>
+                      <DetailsBlock value={schema} />
+                    </details>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
+        ) : (
+          <div className={`p-5 text-sm text-zinc-400 ${panel}`}>Buka file OpenAPI atau pilih file dari daftar untuk melihat endpoint.</div>
+        )}
+      </div>
     </section>
   )
 }
