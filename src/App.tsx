@@ -10,6 +10,7 @@ import {
   Check,
   Clock3,
   Copy,
+  FileCode,
   FileText,
   GraduationCap,
   Hash,
@@ -25,6 +26,7 @@ import { argon2id, bcrypt } from "hash-wasm"
 import heroImg from "./assets/pp-compres.jpeg"
 import { Button } from "@/components/ui/button"
 import { ResumeGeneratorPage } from "@/components/ResumeGeneratorPage"
+import { OpenApiViewerPage } from "@/components/OpenApiViewerPage"
 import { AvelenneLegalPage } from "@/components/AvelenneLegalPage"
 
 type BlogPost = {
@@ -72,6 +74,7 @@ const miniAppItems = [
   { label: "Resume Generator", href: "/mini-app/resume-generator", icon: FileText },
   { label: "Password Generator", href: "/mini-app/password-generator", icon: LockKeyhole },
   { label: "Hashing", href: "/mini-app/hashing", icon: Hash },
+  { label: "OpenAPI Viewer", href: "/mini-app/openapi-viewer", icon: FileCode },
   { label: "Pasword Hash", href: "/mini-app/password-hash", icon: LockKeyhole },
 ]
 
@@ -2035,6 +2038,8 @@ function App() {
         <BlogPage posts={posts} />
       ) : path === "/project" ? (
         <ProjectPage />
+      ) : path === "/mini-app/openapi-viewer" ? (
+        <OpenApiViewerPage />
       ) : path === "/mini-app/resume-generator" ? (
         <ResumeGeneratorPage />
       ) : path === "/mini-app/password-generator" ? (
