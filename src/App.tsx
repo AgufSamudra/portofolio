@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "re
 import {
   ArrowLeft,
   ArrowUpRight,
-  Award,
   BookOpen,
   BriefcaseBusiness,
   CalendarDays,
@@ -155,11 +154,11 @@ const educations = [
 ]
 
 const certifications = [
-  { title: "Machine Learning Specialization", href: "https://www.coursera.org/account/accomplishments/specialization/66XCHLZAAEMU" },
-  { title: "Mathematics for Machine Learning and Data Science Specialization", href: "https://www.coursera.org/account/accomplishments/specialization/Q2GXP7YAEJAY" },
-  { title: "TensorFlow Developer Professional Certificate", href: "https://www.coursera.org/account/accomplishments/specialization/NNFGJKM7SYGS" },
-  { title: "TensorFlow: Data and Deployment Specialization", href: "https://www.coursera.org/account/accomplishments/specialization/DZ5QURDCK76L" },
-  { title: "TensorFlow: Advanced Techniques Specialization", href: "https://www.coursera.org/account/accomplishments/specialization/KHN6QUWPE5MS" },
+  { title: "Machine Learning Specialization", id: "66XCHLZAAEMU", issued: "Apr 14, 2024" },
+  { title: "Mathematics for Machine Learning and Data Science Specialization", id: "Q2GXP7YAEJAY", issued: "Mar 27, 2024" },
+  { title: "TensorFlow Developer Professional Certificate", id: "NNFGJKM7SYGS", issued: "Apr 23, 2024" },
+  { title: "TensorFlow: Data and Deployment Specialization", id: "DZ5QURDCK76L", issued: "May 6, 2024" },
+  { title: "TensorFlow: Advanced Techniques Specialization", id: "KHN6QUWPE5MS", issued: "May 26, 2024" },
 ]
 
 const projects = [
@@ -1174,27 +1173,31 @@ function CertificationSection() {
   return (
     <section className="border-y border-white/10 bg-[#0d111a] px-5 py-20 text-white">
       <div className="mx-auto max-w-6xl">
-        <div className="mx-auto mb-10 max-w-3xl text-center">
-          <div>
-            <p className="mb-3 text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300">
-              Certification
-            </p>
-            <h2 className="text-3xl font-semibold tracking-tight md:text-4xl">
-              Certificate of Competence
-            </h2>
-          </div>
-        </div>
-        <div className="mx-auto flex max-w-6xl flex-wrap justify-center gap-4">
+        <SectionHeader eyebrow="Certification" title="Professional Certificates & Specializations" />
+        <div className="flex flex-wrap justify-center gap-6">
           {certifications.map((item) => (
             <a
-              key={item.title}
-              href={item.href}
-              target={item.href.startsWith("http") ? "_blank" : undefined}
-              rel={item.href.startsWith("http") ? "noreferrer" : undefined}
-              className="block h-full w-full cursor-pointer rounded-xl border border-white/10 bg-white p-5 text-zinc-950 transition duration-200 hover:-translate-y-1 hover:!bg-white hover:!text-zinc-950 hover:shadow-xl hover:shadow-black/30 active:translate-y-0 sm:w-[calc(50%-0.5rem)] lg:w-[calc(25%-0.75rem)]"
+              key={item.id}
+              href={`https://www.coursera.org/account/accomplishments/specialization/${item.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group flex w-full max-w-md flex-col rounded-2xl border border-white/10 bg-white/5 p-3 transition hover:border-cyan-300/50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300 sm:w-[calc(50%-0.75rem)] lg:w-[calc((100%-3rem)/3)]"
             >
-              <Award className="mb-5 size-7 text-cyan-700" />
-              <h3 className="font-semibold">{item.title}</h3>
+              <img
+                src={`/certificates/${item.id}.jpg`}
+                alt=""
+                loading="lazy"
+                className="aspect-[22/17] w-full rounded-lg bg-white object-contain"
+              />
+              <div className="flex flex-1 flex-col px-2 pb-2 pt-5">
+                <h3 className="mb-5 text-lg font-semibold leading-snug">{item.title}</h3>
+                <div className="mt-auto flex items-center justify-between gap-2 border-t border-white/10 pt-4 text-sm">
+                  <span className="text-zinc-400">{item.issued}</span>
+                  <span className="flex items-center gap-1 font-medium text-cyan-300 group-hover:underline">
+                    View on Coursera <ArrowUpRight className="size-4" />
+                  </span>
+                </div>
+              </div>
             </a>
           ))}
         </div>
